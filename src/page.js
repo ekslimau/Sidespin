@@ -301,6 +301,87 @@
     const premium = window.ytcfg?.get('IS_SUBSCRIBER') ?? (logo && logo.iconImage?.iconType === 'YOUTUBE_PREMIUM_LOGO');
     return signedIn && premium != null ? (premium ? 'Premium' : 'Free') : null;
   };
+  window.__ytrAccount = account;
+
+  // Audio quality preference: filters only among server-authorized audio formats in player responses
+  // and forwards YouTube Music's own quality setting (High requires an active Premium account).
+  let audioQuality = localStorage.getItem('ytr-audio-quality') || 'medium';
+  const effectiveQuality = () => {
+    const acct = account();
+    return audioQuality === 'high' && (acct === 'Guest' || acct === 'Free') ? 'medium' : audioQuality;
+  };
+  const filterAudioFormats = (formats, q) => {
+    if (!Array.isArray(formats) || !formats.length) return formats;
+    const audio = formats.filter((f) => typeof f?.mimeType === 'string' && f.mimeType.startsWith('audio/'));
+    if (audio.length <= 1) return formats;
+    const bitrate = (f) => Number(f.bitrate || f.averageBitrate || 0);
+    // Group by audioTrack id (multi-language dubs) so alternate tracks are never accidentally dropped.
+    const groups = new Map();
+    for (const f of audio) {
+      const key = f.audioTrack?.id || 'default';
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(f);
+    }
+    const keep = new Set();
+    for (const list of groups.values()) {
+      const sorted = [...list].sort((a, b) => bitrate(a) - bitrate(b));
+      let chosen = [];
+      if (q === 'low') {
+        chosen = sorted.filter((f) => bitrate(f) > 0 && bitrate(f) <= 75000);
+        if (!chosen.length) chosen = [sorted[0]];
+      } else if (q === 'high') {
+        chosen = sorted.filter((f) => bitrate(f) >= 170000);
+        if (!chosen.length) chosen = sorted.slice(-2);
+      } else {
+        chosen = sorted.filter((f) => bitrate(f) >= 95000 && bitrate(f) <= 170000);
+        if (!chosen.length) chosen = sorted.filter((f) => bitrate(f) <= 170000);
+        if (!chosen.length) chosen = [sorted[0]];
+      }
+      for (const f of chosen) keep.add(f);
+    }
+    if (!keep.size) return formats;
+    return formats.filter((f) => !(typeof f?.mimeType === 'string' && f.mimeType.startsWith('audio/')) || keep.has(f));
+  };
+  const patchPlayerResponse = (obj) => {
+    if (!obj || typeof obj !== 'object') return obj;
+    const q = effectiveQuality();
+    if (obj.streamingData?.adaptiveFormats) {
+      obj.streamingData.adaptiveFormats = filterAudioFormats(obj.streamingData.adaptiveFormats, q);
+    }
+    if (obj.playerResponse?.streamingData?.adaptiveFormats) {
+      obj.playerResponse.streamingData.adaptiveFormats = filterAudioFormats(obj.playerResponse.streamingData.adaptiveFormats, q);
+    }
+    return obj;
+  };
+
+  // Intercept player API responses (fetch & JSON.parse) before the player picks an audio stream.
+  const origJsonParse = JSON.parse;
+  JSON.parse = function (...args) {
+    const data = origJsonParse.apply(this, args);
+    if (data && typeof data === 'object' && (data.streamingData?.adaptiveFormats || data.playerResponse?.streamingData?.adaptiveFormats)) {
+      patchPlayerResponse(data);
+    }
+    return data;
+  };
+  if (typeof Response !== 'undefined' && Response.prototype.json) {
+    const origRespJson = Response.prototype.json;
+    Response.prototype.json = function (...args) {
+      return origRespJson.apply(this, args).then((data) => {
+        if (data && typeof data === 'object' && (data.streamingData?.adaptiveFormats || data.playerResponse?.streamingData?.adaptiveFormats)) {
+          patchPlayerResponse(data);
+        }
+        return data;
+      });
+    };
+  }
+  const applyYtmQualitySetting = () => {
+    const c = document.getElementById('movie_player');
+    if (typeof c?.setUserAudioQualitySetting !== 'function') return;
+    const q = effectiveQuality();
+    const level = q === 'low' ? 1 : q === 'high' ? 3 : 2;
+    try { c.setUserAudioQualitySetting(level); } catch {}
+  };
+  document.addEventListener('loadedmetadata', (e) => e.target === player() && applyYtmQualitySetting(), true);
   const report = () => {
     const video = player();
     const meta = navigator.mediaSession?.metadata;
@@ -523,6 +604,11 @@
   window.__ytrPageSettings = (s) => {
     sbEnabled = !!s?.sponsorBlock;
     fadeEnabled = s?.smoothFade !== false;
+    if (s?.audioQuality && ['low', 'medium', 'high'].includes(s.audioQuality)) {
+      audioQuality = s.audioQuality;
+      localStorage.setItem('ytr-audio-quality', audioQuality);
+      applyYtmQualitySetting();
+    }
     if (!fadeEnabled) {
       const v = player();
       if (v) { stopFade(v); fadeScale.set(v, 1); applyNativeVol(v, readLogical(v)); }

@@ -50,6 +50,8 @@ pub struct Settings {
     pub sponsor_block: bool,
     /// Smoothly fades volume in and out on play and pause.
     pub smooth_fade: bool,
+    /// "low", "medium" or "high" (high requires YouTube Premium).
+    pub audio_quality: String,
     pub keys: [Key; 3],
 }
 
@@ -62,6 +64,7 @@ impl Default for Settings {
             close_to_tray: true,
             sponsor_block: false,
             smooth_fade: true,
+            audio_quality: "medium".into(),
             keys: [ctrl('1'), ctrl('2'), ctrl('D')],
         }
     }
@@ -97,6 +100,9 @@ impl Settings {
         if let Some(on) = v["smoothFade"].as_bool() {
             self.smooth_fade = on;
         }
+        if let Some(q @ ("low" | "medium" | "high")) = v["audioQuality"].as_str() {
+            self.audio_quality = q.into();
+        }
         let mut keys = self.keys;
         for (key, name) in keys.iter_mut().zip(ACTIONS) {
             *key = Key::parse(&v["keys"][name]).unwrap_or(*key);
@@ -109,7 +115,7 @@ impl Settings {
     pub fn to_json(&self) -> Value {
         let keys: serde_json::Map<_, _> =
             ACTIONS.iter().zip(self.keys).map(|(n, k)| (n.to_string(), json!({ "mods": k.mods, "vk": k.vk }))).collect();
-        json!({ "theme": self.theme, "discord": self.discord, "closeToTray": self.close_to_tray, "sponsorBlock": self.sponsor_block, "smoothFade": self.smooth_fade, "keys": keys })
+        json!({ "theme": self.theme, "discord": self.discord, "closeToTray": self.close_to_tray, "sponsorBlock": self.sponsor_block, "smoothFade": self.smooth_fade, "audioQuality": self.audio_quality, "keys": keys })
     }
 }
 
