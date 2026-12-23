@@ -21,3 +21,4 @@ First version, modified from [brave-rust 0.3.0](https://github.com/normal88/brav
 ### Fixed
 - Hiding the page is retried if it fails.
 - The "Leave site?" dialog no longer blocks `Ctrl+1` while a song plays.
+- A saved quality such as 1080p is kept after the window was minimized or covered.

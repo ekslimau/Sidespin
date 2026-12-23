@@ -31,14 +31,18 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
 --js-flags=--optimize-for-size";
 
 /// A hidden video is still decoded, so it drops to 144p until the window is visible again.
-/// YouTube saves the choice, so the saved value is put back in case the app closes while hidden.
+/// Every quality change overwrites YouTube's saved choice, so the saved value is put back each time.
+/// The player reports "auto" for a quality it took from that saved choice, so it is read from there.
 const HIDDEN_JS: &str = "(()=>{const p=document.getElementById('movie_player');\
-if(p?.setPlaybackQualityRange){window.__ytrQuality=p.getPreferredQuality?.()||'auto';\
-const k='yt-player-quality',saved=localStorage.getItem(k);p.setPlaybackQualityRange('tiny','tiny');\
+if(p?.setPlaybackQualityRange){const k='yt-player-quality',saved=localStorage.getItem(k);let q=p.getPreferredQuality?.()||'auto';\
+if(q==='auto')try{q={144:'tiny',240:'small',360:'medium',480:'large',720:'hd720',1080:'hd1080',1440:'hd1440',2160:'hd2160',4320:'highres'}\
+[JSON.parse(JSON.parse(saved).data).quality]||q}catch{}\
+window.__ytrQuality=q;p.setPlaybackQualityRange('tiny','tiny');\
 if(saved===null)localStorage.removeItem(k);else localStorage.setItem(k,saved);}})()";
 const VISIBLE_JS: &str = "(()=>{const q=window.__ytrQuality;if(!q)return;delete window.__ytrQuality;\
-document.getElementById('movie_player')?.setPlaybackQualityRange?.(q,q);})()";
-
+const k='yt-player-quality',saved=localStorage.getItem(k);\
+document.getElementById('movie_player')?.setPlaybackQualityRange?.(q,q);\
+if(saved===null)localStorage.removeItem(k);else localStorage.setItem(k,saved);})()";
 pub enum UserEvent {
     Open(&'static str),
     Navigate(String),
