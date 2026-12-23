@@ -130,6 +130,8 @@ fn main() {
         .with_devtools(cfg!(debug_assertions))
         .with_additional_browser_args(BROWSER_ARGS)
         .with_initialization_script_for_main_only(include_str!("page.js"), true)
+        .with_initialization_script_for_main_only(include_str!("spotify.js"), true)
+        .with_initialization_script_for_main_only(include_str!("youtube.js"), true)
         .with_initialization_script_for_main_only(include_str!("ui.js"), true)
         .with_initialization_script_for_main_only(shields::page_script(), true)
         .with_document_title_changed_handler(move |t| {

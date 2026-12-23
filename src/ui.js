@@ -4,6 +4,13 @@
   if (!music && location.hostname !== 'www.youtube.com') return;
   const send = (m) => window.ipc.postMessage(JSON.stringify(m));
 
+  // The look comes from spotify.js or youtube.js. The choice lives in localStorage, not in settings.json,
+  // so it is known before the first paint.
+  const { label: lookLabel, name: lookName, sheet: lookSheet } = window.__ytrLook;
+  const useLook = (on) => { lookSheet.disabled = !on; };
+  useLook(localStorage.getItem('ytr-look') !== 'original');
+  document.adoptedStyleSheets.push(lookSheet);
+
   const CSS = `
     :host { all: initial; display: inline-flex; align-items: center; gap: 4px; margin: 0 8px; flex: none;
       font: 500 14px Roboto, "Segoe UI", sans-serif; --fg: #0f0f0f; --bg: #fff; --soft: #0000000d; --line: #00000026; --on: #0f0f0f; --onfg: #fff; color: var(--fg); color-scheme: light; }
@@ -27,7 +34,7 @@
     .box { height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); min-width: 128px; text-align: center; }
     .box:hover { background: var(--soft); }
     .box[aria-pressed=true] { border-color: #3ea6ff; }
-    input { width: 20px; height: 20px; accent-color: #d92b3a; cursor: pointer; }
+    input { width: 20px; height: 20px; accent-color: var(--accent, #d92b3a); cursor: pointer; }
     [role=status] { min-height: 20px; margin: 12px 0 0; }`;
   const PLAY = 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm6 3.5v7l6-3.5z';
   const NOTE = 'M12 3v10.6A4 4 0 1 0 14 17V7h4V3z';
@@ -65,17 +72,40 @@
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(CSS);
     root.adoptedStyleSheets = [sheet];
+    const page = new CSSStyleSheet();
+    page.replaceSync(`
+      /* Descriptions carry their colours inline, from the theme the page was loaded with. */
+      html[light] .ytAttributedStringLinkInheritColor[style*="rgb(255, 255, 255)"] { color: rgb(19, 19, 19) !important; }
+      html[light] .ytAttributedStringLinkInheritColor[style*="rgb(62, 166, 255)"] { color: rgb(6, 95, 212) !important; }
+      html[dark] .ytAttributedStringLinkInheritColor[style*="rgb(19, 19, 19)"] { color: #fff !important; }
+      html[dark] .ytAttributedStringLinkInheritColor[style*="rgb(6, 95, 212)"] { color: rgb(62, 166, 255) !important; }
+      /* So does the like animation: shape first, then the details some videos draw on it. */
+      html[light] like-button-view-model path[fill="rgb(255,255,255)"] { fill: #000; }
+      html[light] like-button-view-model path[fill="rgb(26,26,26)"] { fill: #f2f2f2; }
+      html[light] like-button-view-model path[stroke="rgb(26,26,26)"] { stroke: #f2f2f2; }
+      html[dark] like-button-view-model path[fill="rgb(0,0,0)"] { fill: #fff; }
+      html[dark] like-button-view-model path[fill="rgb(242,242,242)"] { fill: #1a1a1a; }
+      html[dark] like-button-view-model path[stroke="rgb(242,242,242)"] { stroke: #1a1a1a; }
+      /* On its search page YouTube Music centres the search box in the window, which puts it over the switch. */
+      @media (min-width: 936px) and (max-width: 1577px) { ytmusic-nav-bar[is-search-page] .center-content.ytmusic-nav-bar {
+      position: relative; left: 0; width: 100%; margin-left: 0; padding-left: 100px; transform: none; }
+      ytmusic-nav-bar[is-search-page] .right-content.ytmusic-nav-bar { position: static; margin-right: 16px; } }`);
+    document.adoptedStyleSheets.push(page);
 
     const service = (name, text, d, current) =>
       el('button', { type: 'button', title: text, 'aria-label': text, 'aria-current': String(current), onclick: () => current || send({ open: name }) },
         icon(d), el('span', {}, name === 'music' ? 'Music' : 'YouTube'));
     theme = el('select', { className: 'box', id: 'theme', onchange: () => {
-      if (!music) scheme.addEventListener('change', reload, { once: true });
       send({ set: { theme: theme.value } });
       note.textContent = music && theme.value === 'light' ? 'YouTube Music only has a dark theme. Light applies to YouTube.' : '';
     } },
       ...['System', 'Dark', 'Light'].map((t) => el('option', { value: t.toLowerCase() }, t)));
     discord = el('input', { type: 'checkbox', id: 'discord', onchange: () => send({ set: { discord: discord.checked } }) });
+    const look = el('select', { className: 'box', id: 'look', onchange: () => {
+      localStorage.setItem('ytr-look', look.value);
+      useLook(look.value !== 'original');
+    } }, el('option', { value: 'styled' }, lookName), el('option', { value: 'original' }, 'Original'));
+    look.value = lookSheet.disabled ? 'original' : 'styled';
     note = el('p', { role: 'status' });
     const shortcuts = Object.entries(ACTIONS).map(([name, text]) => {
       boxes[name] = el('button', { type: 'button', className: 'box', onclick: () => record(name) });
@@ -84,6 +114,7 @@
     dialog = el('dialog', { 'aria-label': 'Settings', onclose: () => record(null) },
       el('header', {}, el('h2', {}, 'Settings'), el('button', { type: 'button', className: 'box', onclick: () => dialog.close() }, 'Close')),
       el('div', { className: 'row' }, el('label', { htmlFor: 'theme' }, 'Theme'), theme),
+      el('div', { className: 'row' }, el('label', { htmlFor: 'look' }, lookLabel), look),
       el('div', { className: 'row' }, el('label', { htmlFor: 'discord' }, 'Show what I play on Discord'), discord),
       ...shortcuts, note);
     dialog.addEventListener('keydown', capture);
@@ -134,20 +165,36 @@
     };
     send({ set: { keys: { [name]: key } } });
   };
-  // YouTube reads the colour scheme only while loading, so a new theme needs a reload.
-  // YouTube Music is always dark, and a reload would lose its queue.
+  // YouTube reads the colour scheme only while loading, but its stylesheet holds both sets of colours.
+  // Switching them here keeps the video playing and this panel open. YouTube Music is always dark.
   const scheme = matchMedia('(prefers-color-scheme: dark)');
-  const reload = () => {
-    const url = new URL(location.href);
-    const video = document.querySelector('#movie_player video');
-    if (url.pathname === '/watch' && Number.isFinite(video?.duration)) url.searchParams.set('t', `${Math.floor(video.currentTime)}s`);
-    if (url.href === location.href) location.reload();
-    else location.replace(url);
+  let loadedDark, fixed;
+  const paint = (dark) => {
+    const html = document.documentElement;
+    // A few colours are pinned to the theme the page was loaded with, so that rule is switched off for the other one.
+    fixed ??= [...document.styleSheets].flatMap((s) => { try { return [...s.cssRules]; } catch { return []; } }).filter((x) => x.selectorText === ':root:root');
+    for (const rule of fixed) rule.selectorText = dark === loadedDark ? ':root:root' : ':root:root:not(*)';
+    // Parts of the page carry their own copy of the theme.
+    const parts = document.querySelectorAll(dark ? 'ytd-masthead, ytd-comment-view-model, ytd-watch-flexy' : 'ytd-app [dark], [is-dark-theme]');
+    html.toggleAttribute('dark', dark);
+    html.toggleAttribute('light', !dark);
+    for (const e of parts) e.toggleAttribute(e.localName === 'ytd-watch-flexy' ? 'is-dark-theme' : 'dark', dark);
+    for (const e of document.querySelectorAll('yt-searchbox, yt-searchbox [class*="ytSearchboxComponent"]')) {
+      for (const c of [...e.classList]) {
+        const base = /^(ytSearchboxComponent(?:Host|InputBox|SearchButton|SuggestionsContainer))(Dark)?$/.exec(c)?.[1];
+        if (base) e.classList.toggle(`${base}Dark`, dark);
+      }
+    }
   };
+  scheme.addEventListener('change', () => {
+    if (!music) document.startViewTransition(() => paint(scheme.matches));
+  });
   const receive = (s) => {
     settings = s;
     // An appearance chosen in YouTube's own menu would win over this setting.
-    if (!music && s.theme !== 'system') document.documentElement.toggleAttribute('dark', s.theme === 'dark');
+    const dark = document.documentElement.hasAttribute('dark');
+    loadedDark ??= dark;
+    if (!music && s.theme !== 'system' && dark !== (s.theme === 'dark')) paint(!dark);
     if (dialog) show();
   };
   window.__ytrSettings = receive;
