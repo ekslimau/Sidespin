@@ -117,7 +117,7 @@
     vk >= 112 && vk <= 135 ? 'F' + (vk - 111) : NAMES[vk] ?? String.fromCharCode(vk)].filter(Boolean).join(' + ');
 
   let host, dialog, statsDialog, statsBody, statsTab = music ? 'music' : 'video', statsData, clearArmed = false, statsClearBtn;
-  let theme, discord, closeToTray, sponsorBlock, smoothFade, audioQuality, highOpt, dynamicColor, season, bgDim, bgClear, statsEnabled, note, settings, recording, gear, updateBanner, updateText, updateInfo, customBgData;
+  let theme, discord, closeToTray, sponsorBlock, syncedLyrics, smoothFade, audioQuality, highOpt, dynamicColor, season, bgDim, bgClear, statsEnabled, note, settings, recording, gear, updateBanner, updateText, updateInfo, customBgData;
   const boxes = {};
   const bgSheet = new CSSStyleSheet();
   document.adoptedStyleSheets.push(bgSheet);
@@ -218,6 +218,7 @@
       ...['System', 'Dark', 'Light'].map((t) => el('option', { value: t.toLowerCase() }, t)));
     discord = el('input', { type: 'checkbox', id: 'discord', onchange: () => send({ set: { discord: discord.checked } }) });
     closeToTray = el('input', { type: 'checkbox', id: 'close-to-tray', onchange: () => send({ set: { closeToTray: closeToTray.checked } }) });
+    syncedLyrics = el('input', { type: 'checkbox', id: 'synced-lyrics', onchange: () => send({ set: { syncedLyrics: syncedLyrics.checked } }) });
     sponsorBlock = el('input', { type: 'checkbox', id: 'sponsor-block', onchange: () => send({ set: { sponsorBlock: sponsorBlock.checked } }) });
     smoothFade = el('input', { type: 'checkbox', id: 'smooth-fade', onchange: () => send({ set: { smoothFade: smoothFade.checked } }) });
     highOpt = el('option', { value: 'high' }, 'High (256 kbps)');
@@ -285,6 +286,7 @@
       el('div', { className: 'row' }, el('label', { htmlFor: 'discord' }, 'Show what I play on Discord'), discord),
       el('div', { className: 'row' }, el('label', { htmlFor: 'close-to-tray' }, 'Hide to tray on close'), closeToTray),
       el('div', { className: 'row' }, el('label', { htmlFor: 'sponsor-block' }, 'Skip sponsors (SponsorBlock)'), sponsorBlock),
+      el('div', { className: 'row' }, el('label', { htmlFor: 'synced-lyrics' }, 'Lyrics that follow the song (LRCLIB)'), syncedLyrics),
       el('div', { className: 'row' }, el('label', { htmlFor: 'smooth-fade' }, 'Smooth fade on play and pause'), smoothFade),
       el('div', { className: 'row' }, el('label', { htmlFor: 'audio-quality' }, 'Audio quality'), audioQuality),
       el('div', { className: 'row' }, el('label', { htmlFor: 'dynamic-color' }, 'Match colors to cover art'), dynamicColor),
@@ -346,6 +348,7 @@
     theme.value = settings.theme;
     discord.checked = settings.discord;
     closeToTray.checked = settings.closeToTray !== false;
+    syncedLyrics.checked = !!settings.syncedLyrics;
     sponsorBlock.checked = !!settings.sponsorBlock;
     smoothFade.checked = settings.smoothFade !== false;
     const acct = window.__ytrAccount?.();

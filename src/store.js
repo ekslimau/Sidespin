@@ -111,12 +111,10 @@
     }
     @media (prefers-reduced-motion: no-preference) {
       ytmusic-carousel .image-wrapper::before { transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
-      /* In steps, so the page draws few frames. Runs only while a song plays in the window in use, see home.js. */
-      html[ytr-live] ytmusic-player-page[player-page-open]:not([video-mode]) #song-image .thumbnail { animation: ytr-turn 4s steps(60) infinite; }
-      html[ytr-live] ytmusic-player-page[player-page-open]:not([video-mode]) #main-panel::before { animation: ytr-bars 3s steps(12) infinite; }
+      /* Only the label turns, only while a song plays in the window in use, see home.js. Moving the green bars too tripled the CPU load. */
+      html[ytr-live] ytmusic-player-page[player-page-open]:not([video-mode]) #song-image .thumbnail { animation: ytr-turn 4s linear infinite; }
     }
-    @keyframes ytr-turn { to { transform: rotate(1turn); } }
-    @keyframes ytr-bars { to { background-position: -186px 6px; } }`;
+    @keyframes ytr-turn { to { transform: rotate(1turn); } }`;
 
   const LOOK_YOUTUBE = `
     html, html[dark] {

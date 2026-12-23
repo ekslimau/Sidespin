@@ -9,6 +9,7 @@ mod presence;
 mod settings;
 mod shields;
 mod sponsor;
+mod lyrics;
 mod stats;
 mod tray;
 mod update;
@@ -51,6 +52,7 @@ pub enum UserEvent {
     Page(String),
     Update(update::Release),
     Sponsor { video_id: String, segments: Option<Vec<sponsor::Segment>> },
+    Lyrics { id: String, lrc: Option<String> },
     TrayShow,
     TrayPlayPause,
     TrayQuit,
@@ -240,6 +242,7 @@ fn main() {
         .with_initialization_script_for_main_only(include_str!("store.js"), true)
         .with_initialization_script_for_main_only(include_str!("youtube.js"), true)
         .with_initialization_script_for_main_only(include_str!("home.js"), true)
+        .with_initialization_script_for_main_only(include_str!("lyrics.js"), true)
         .with_initialization_script_for_main_only(include_str!("ui.js"), true)
         .with_initialization_script_for_main_only(shields::page_script(), true)
         .with_document_title_changed_handler(move |t| {
@@ -355,6 +358,9 @@ fn main() {
                         sponsor::lookup_async(vid.to_string(), event_loop_proxy.clone());
                     }
                 }
+                if m["lyrics"].is_object() && settings.borrow().synced_lyrics {
+                    lyrics::lookup_async(&m["lyrics"], event_loop_proxy.clone());
+                }
                 if m.get("tick").is_some() {
                     stats.settle_active(stats::now_unix());
                 }
@@ -395,6 +401,9 @@ fn main() {
                 if let (Ok(id_json), Ok(segs_json)) = (serde_json::to_string(&video_id), serde_json::to_string(&segments)) {
                     let _ = webview.evaluate_script(&format!("window.__ytrSponsor?.({id_json},{segs_json})"));
                 }
+            }
+            Event::UserEvent(UserEvent::Lyrics { id, lrc }) => {
+                let _ = webview.evaluate_script(&format!("window.__ytrLyrics?.({},{})", json!(id), json!(lrc)));
             }
             Event::UserEvent(UserEvent::TrayShow) => {
                 in_tray = false;

@@ -48,6 +48,8 @@ pub struct Settings {
     pub close_to_tray: bool,
     /// Off by default: fetches skip segments by hash prefix from SponsorBlock.
     pub sponsor_block: bool,
+    /// Off by default: sends the title and artist of each song to LRCLIB.
+    pub synced_lyrics: bool,
     /// Smoothly fades volume in and out on play and pause.
     pub smooth_fade: bool,
     /// "low", "medium" or "high" (high requires YouTube Premium).
@@ -71,6 +73,7 @@ impl Default for Settings {
             discord: false,
             close_to_tray: true,
             sponsor_block: false,
+            synced_lyrics: false,
             smooth_fade: true,
             audio_quality: "medium".into(),
             dynamic_color: true,
@@ -109,6 +112,9 @@ impl Settings {
         if let Some(on) = v["sponsorBlock"].as_bool() {
             self.sponsor_block = on;
         }
+        if let Some(on) = v["syncedLyrics"].as_bool() {
+            self.synced_lyrics = on;
+        }
         if let Some(on) = v["smoothFade"].as_bool() {
             self.smooth_fade = on;
         }
@@ -139,7 +145,7 @@ impl Settings {
     pub fn to_json(&self) -> Value {
         let keys: serde_json::Map<_, _> =
             ACTIONS.iter().zip(self.keys).map(|(n, k)| (n.to_string(), json!({ "mods": k.mods, "vk": k.vk }))).collect();
-        json!({ "theme": self.theme, "discord": self.discord, "closeToTray": self.close_to_tray, "sponsorBlock": self.sponsor_block, "smoothFade": self.smooth_fade, "audioQuality": self.audio_quality, "dynamicColor": self.dynamic_color, "season": self.season, "bgDim": self.bg_dim, "statsEnabled": self.stats_enabled, "keys": keys })
+        json!({ "theme": self.theme, "discord": self.discord, "closeToTray": self.close_to_tray, "sponsorBlock": self.sponsor_block, "syncedLyrics": self.synced_lyrics, "smoothFade": self.smooth_fade, "audioQuality": self.audio_quality, "dynamicColor": self.dynamic_color, "season": self.season, "bgDim": self.bg_dim, "statsEnabled": self.stats_enabled, "keys": keys })
     }
 }
 
