@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 (23 December 2026)
+
+### Changed
+- New icon for the app, the shortcuts, and the installer.
+
 ## 0.2.0 (23 December 2026)
 
 ### Added

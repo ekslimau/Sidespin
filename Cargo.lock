@@ -2923,7 +2923,7 @@ dependencies = [
 
 [[package]]
 name = "youtube-player"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "adblock",
  "serde_json",
