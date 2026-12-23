@@ -1,0 +1,23 @@
+# Changelog
+
+## 0.1.0 (23 December 2026)
+
+First version, modified from [brave-rust 0.3.0](https://github.com/normal88/brave-rust).
+
+### Added
+- Switch services with `Ctrl+1` (YouTube) and `Ctrl+2` (YouTube Music). The last one used is remembered.
+- Saver mode when the window is minimized or covered by a fullscreen game.
+- Video drops to 144p while hidden, then returns to your previous setting.
+- AV1 is refused so the GPU can decode video.
+- Performance test script and results.
+
+### Changed
+- The ad blocker loads YouTube rules only and refreshes them daily.
+- Links outside YouTube open in the default browser.
+
+### Removed
+- Tabs, address bar, bookmarks, history, downloads, settings, and Brave import.
+
+### Fixed
+- Hiding the page is retried if it fails.
+- The "Leave site?" dialog no longer blocks `Ctrl+1` while a song plays.

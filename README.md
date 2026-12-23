@@ -1,0 +1,104 @@
+<div align="center">
+
+<img src="docs/icon.png" alt="YouTube Player icon" width="96" height="96">
+
+# YouTube Player
+
+**YouTube and YouTube Music in one lightweight Windows app, built to run next to your game.**
+
+[Get started](#get-started) · [Performance](#performance) · [What changed](#what-changed-from-brave-rust) · [Credits](#credits)
+
+<img src="docs/youtube-music.png" alt="YouTube Music open in YouTube Player" width="820" height="549">
+
+</div>
+
+## The music plays on, the drawing stops
+
+<img src="docs/saver-mode.svg" alt="Animation: a fullscreen game covers the player, frames drawn fall from 289 to 0, and the music keeps playing" width="880" height="420">
+
+When the window is minimized or covered by a fullscreen game, the player stops drawing and drops video to 144p. The picture and your quality setting return when you do. The player never opens or touches the game process. It only reads the size of the window in front.
+
+The frame counts come from YouTube Music, visible and then minimized. Covering was tested with a simulated fullscreen window.
+
+## Two services, one page
+
+<table>
+<tr>
+<td align="center"><kbd>Ctrl</kbd> + <kbd>1</kbd><br><b>YouTube</b></td>
+<td align="center"><kbd>Ctrl</kbd> + <kbd>2</kbd><br><b>YouTube Music</b></td>
+</tr>
+<tr>
+<td><img src="docs/youtube.png" alt="Big Buck Bunny playing in YouTube Player" width="420" height="281"></td>
+<td><img src="docs/youtube-music.png" alt="YouTube Music home in YouTube Player" width="420" height="281"></td>
+</tr>
+</table>
+
+Both share the same page, so they never use memory at the same time.
+
+## Performance
+
+<img src="docs/performance.svg" alt="Memory chart in MB for Brave, original Brave Rust, and YouTube Player. Music, minimized: 459, 325, 234. Music, visible: 515, 358, 280. Video, minimized: 478, 408, 310. Video, visible: 560, 479, 420." width="880" height="602">
+
+Measured on 23 December 2026 on a Ryzen 5 5600G with 16 GB of RAM, integrated graphics, and Windows 11. Every app opened the same song and the same video, signed out, in a separate test profile. YouTube Player figures are the average of two runs, the others are single runs.
+
+The raw data is in [`benchmarks/results.csv`](benchmarks/results.csv), and [`benchmarks/`](benchmarks/README.md) explains how to repeat the test.
+
+## What changed from Brave Rust
+
+This project started as [brave-rust](https://github.com/normal88/brave-rust) by [normal88](https://github.com/normal88), a Brave-style browser written in Rust. We turned the full browser into a dedicated player, and `src/` went from 9,770 lines to 531.
+
+```mermaid
+flowchart LR
+    A["brave-rust 0.3.0<br/>full browser"] --> B["Removed<br/>tabs, toolbar, bookmarks,<br/>history, downloads"]
+    A --> C["Changed<br/>ad blocker,<br/>window, links"]
+    B --> D["YouTube Player"]
+    C --> D
+    E["Added<br/>saver mode, 144p when hidden,<br/>no AV1"] --> D
+```
+
+| Area | Original Brave Rust | YouTube Player |
+|---|---|---|
+| **Pages** | One web page per tab, plus one for the toolbar | A single page |
+| **Interface** | Custom tabs, address bar, and panels | A standard Windows window |
+| **Browser features** | Bookmarks, history, downloads, settings, Brave import | Removed |
+| **Ad blocker** | 31 filter lists, engine kept in memory | 7 lists, YouTube rules only, engine released once the rules are built |
+| **Network checks** | Every request goes through the app | Only 6 ad and tracker hosts |
+| **When hidden** | No special handling | Stops drawing, drops video to 144p, lowers memory use |
+| **Video codec** | Whatever YouTube picks, including AV1 | AV1 is refused so the GPU can decode VP9 or H.264 |
+| **JavaScript** | Default settings | V8 tuned for a smaller heap |
+| **Outside links** | Open in a new tab | Open in your default browser |
+
+## Get started
+
+You need Windows 10 or 11, [Rust](https://rustup.rs) (MSVC), and the C++ Build Tools with the Windows SDK.
+
+```powershell
+git clone https://github.com/ekslimau/YouTube-Player.git
+cd YouTube-Player
+cargo build --release
+.\target\release\youtube-player.exe
+```
+
+Sign-in data and cache are stored in `%LOCALAPPDATA%\YouTubeRingan`.
+
+## Inside the repository
+
+| Path | Contents |
+|---|---|
+| [`src/main.rs`](src/main.rs) | Window, event loop, and saver mode |
+| [`src/player.rs`](src/player.rs) | Shortcuts, link rules, ad host blocking, fullscreen game detection |
+| [`src/shields.rs`](src/shields.rs) | Turns filter rules into a single page script |
+| [`src/page.js`](src/page.js) | Refuses AV1 and prevents the "Leave site?" dialog |
+| [`tools/build-resources.mjs`](tools/build-resources.mjs) | Rebuilds `assets/resources.json`, from Brave Rust |
+| [`benchmarks/`](benchmarks/README.md) | Performance script and results |
+
+Changes are listed in the [changelog](CHANGELOG.md).
+
+## Credits
+
+- **[brave-rust](https://github.com/normal88/brave-rust)** by [normal88](https://github.com/normal88): the original project modified here, from commit [`e825138`](https://github.com/normal88/brave-rust/commit/e825138). It was published without a license, so rights to the original code remain with its author.
+- **[adblock-rust](https://github.com/brave/adblock-rust)** by Brave: the ad blocking engine.
+- **[uBlock Origin](https://github.com/gorhill/uBlock)** and **[EasyList](https://easylist.to)**: scriptlets and filter rules.
+- **[wry](https://github.com/tauri-apps/wry)** and **[tao](https://github.com/tauri-apps/tao)** by Tauri: the window and WebView2 bindings.
+
+Component licenses are listed in [THIRD_PARTY_NOTICES](assets/THIRD_PARTY_NOTICES.md). This project is not affiliated with YouTube, Google, or Brave Software.
