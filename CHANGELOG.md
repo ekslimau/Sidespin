@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2 (23 December 2026)
+
+### Fixed
+- The Discord status could stay on the previous song when tracks played without a gap.
+
 ## 0.2.1 (23 December 2026)
 
 ### Changed
