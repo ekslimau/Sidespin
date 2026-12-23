@@ -1,6 +1,9 @@
 //! Win32 and WebView2 pieces: ad-host blocking, shortcuts, link policy, game detection.
 
+use crate::settings::{Key, Settings};
 use crate::{MUSIC, UserEvent, YOUTUBE};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use tao::event_loop::EventLoopProxy;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::*;
@@ -30,6 +33,8 @@ pub fn attach(
     controller: &ICoreWebView2Controller,
     env: &ICoreWebView2Environment,
     proxy: EventLoopProxy<UserEvent>,
+    settings: Rc<RefCell<Settings>>,
+    recording: Rc<Cell<bool>>,
 ) -> windows::core::Result<()> {
     let mut token = 0i64;
     unsafe {
@@ -75,21 +80,24 @@ pub fn attach(
                 let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
                 args.KeyEventKind(&mut kind)?;
                 let down = |k: u16| GetKeyState(k as i32) < 0;
-                if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || !down(VK_CONTROL.0) || down(VK_SHIFT.0) || down(VK_MENU.0) {
+                if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && kind != COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN || recording.get() {
                     return Ok(());
                 }
                 let mut vk = 0u32;
                 args.VirtualKey(&mut vk)?;
-                let url = match vk {
-                    0x31 => YOUTUBE,
-                    0x32 => MUSIC,
+                let key = Key::new(down(VK_CONTROL.0), down(VK_MENU.0), down(VK_SHIFT.0), vk);
+                // Same order as settings::ACTIONS.
+                let event = match settings.borrow().keys.iter().position(|k| *k == key) {
+                    Some(0) => UserEvent::Open(YOUTUBE),
+                    Some(1) => UserEvent::Open(MUSIC),
+                    Some(2) => UserEvent::ToggleDiscord,
                     _ => return Ok(()),
                 };
                 args.SetHandled(true)?;
                 let mut status = COREWEBVIEW2_PHYSICAL_KEY_STATUS::default();
                 args.PhysicalKeyStatus(&mut status)?;
                 if !status.WasKeyDown.as_bool() {
-                    let _ = proxy.send_event(UserEvent::Open(url));
+                    let _ = proxy.send_event(event);
                 }
                 Ok(())
             })),

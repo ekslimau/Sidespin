@@ -1,0 +1,173 @@
+// The service switch and the settings panel, placed in YouTube's own top bar.
+(() => {
+  const music = location.hostname === 'music.youtube.com';
+  if (!music && location.hostname !== 'www.youtube.com') return;
+  const send = (m) => window.ipc.postMessage(JSON.stringify(m));
+
+  const CSS = `
+    :host { all: initial; display: inline-flex; align-items: center; gap: 4px; margin: 0 8px; flex: none;
+      font: 500 14px Roboto, "Segoe UI", sans-serif; --fg: #0f0f0f; --bg: #fff; --soft: #0000000d; --line: #00000026; --on: #0f0f0f; --onfg: #fff; color: var(--fg); color-scheme: light; }
+    :host([dark]) { --fg: #f1f1f1; --bg: #212121; --soft: #ffffff1a; --line: #ffffff33; --on: #f1f1f1; --onfg: #0f0f0f; color-scheme: dark; }
+    * { box-sizing: border-box; font: inherit; color: inherit; }
+    button { cursor: pointer; border: 0; background: none; }
+    :focus-visible { outline: 2px solid #3ea6ff; outline-offset: 2px; }
+    .switch { display: inline-flex; padding: 3px; border-radius: 20px; background: var(--soft); }
+    .switch button { height: 30px; padding: 0 12px; border-radius: 15px; display: inline-flex; align-items: center; gap: 6px; }
+    .switch button:hover, .gear:hover { background: var(--soft); }
+    .switch [aria-current=true] { background: var(--on); color: var(--onfg); }
+    svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
+    .gear { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; }
+    @media (max-width: 1000px) { .switch span { display: none; } .switch button { padding: 0 9px; } }
+    @media (max-width: 700px) { :host { position: fixed; right: 16px; top: calc(100vh - 136px); z-index: 3000; margin: 0; padding: 4px; border-radius: 24px; background: var(--bg); box-shadow: 0 0 0 1px var(--line); } }
+    dialog { width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); color: var(--fg); }
+    dialog::backdrop { background: #0009; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    h2 { margin: 0; font-size: 20px; font-weight: 700; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 52px; border-top: 1px solid var(--line); }
+    .box { height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); min-width: 128px; text-align: center; }
+    .box:hover { background: var(--soft); }
+    .box[aria-pressed=true] { border-color: #3ea6ff; }
+    input { width: 20px; height: 20px; accent-color: #d92b3a; cursor: pointer; }
+    [role=status] { min-height: 20px; margin: 12px 0 0; }`;
+  const PLAY = 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm6 3.5v7l6-3.5z';
+  const NOTE = 'M12 3v10.6A4 4 0 1 0 14 17V7h4V3z';
+  const GEAR = 'M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.2h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.7h4l.4-2.7a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z';
+  const ACTIONS = { youtube: 'Open YouTube', music: 'Open YouTube Music', discord: 'Discord status on or off' };
+
+  // YouTube enforces Trusted Types, so everything is built without innerHTML.
+  const el = (tag, props = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) k in e ? (e[k] = v) : e.setAttribute(k, v);
+    e.append(...kids);
+    return e;
+  };
+  const icon = (d) => {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    const path = document.createElementNS(ns, 'path');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    path.setAttribute('d', d);
+    svg.append(path);
+    return svg;
+  };
+  const NAMES = { 33: 'Page Up', 34: 'Page Down', 35: 'End', 36: 'Home', 37: 'Left', 38: 'Up', 39: 'Right', 40: 'Down',
+    186: ';', 187: '=', 188: ',', 189: '-', 190: '.', 191: '/', 192: '`', 219: '[', 220: '\\', 221: ']', 222: "'" };
+  const label = ({ mods, vk }) => [mods & 1 && 'Ctrl', mods & 2 && 'Alt', mods & 4 && 'Shift',
+    vk >= 112 && vk <= 135 ? 'F' + (vk - 111) : NAMES[vk] ?? String.fromCharCode(vk)].filter(Boolean).join(' + ');
+
+  let host, dialog, theme, discord, note, settings, recording;
+  const boxes = {};
+
+  const build = () => {
+    host = el('ytr-controls');
+    const root = host.attachShadow({ mode: 'closed' });
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(CSS);
+    root.adoptedStyleSheets = [sheet];
+
+    const service = (name, text, d, current) =>
+      el('button', { type: 'button', title: text, 'aria-label': text, 'aria-current': String(current), onclick: () => current || send({ open: name }) },
+        icon(d), el('span', {}, name === 'music' ? 'Music' : 'YouTube'));
+    theme = el('select', { className: 'box', id: 'theme', onchange: () => {
+      if (!music) scheme.addEventListener('change', reload, { once: true });
+      send({ set: { theme: theme.value } });
+      note.textContent = music && theme.value === 'light' ? 'YouTube Music only has a dark theme. Light applies to YouTube.' : '';
+    } },
+      ...['System', 'Dark', 'Light'].map((t) => el('option', { value: t.toLowerCase() }, t)));
+    discord = el('input', { type: 'checkbox', id: 'discord', onchange: () => send({ set: { discord: discord.checked } }) });
+    note = el('p', { role: 'status' });
+    const shortcuts = Object.entries(ACTIONS).map(([name, text]) => {
+      boxes[name] = el('button', { type: 'button', className: 'box', onclick: () => record(name) });
+      return el('div', { className: 'row' }, el('span', {}, text), boxes[name]);
+    });
+    dialog = el('dialog', { 'aria-label': 'Settings', onclose: () => record(null) },
+      el('header', {}, el('h2', {}, 'Settings'), el('button', { type: 'button', className: 'box', onclick: () => dialog.close() }, 'Close')),
+      el('div', { className: 'row' }, el('label', { htmlFor: 'theme' }, 'Theme'), theme),
+      el('div', { className: 'row' }, el('label', { htmlFor: 'discord' }, 'Show what I play on Discord'), discord),
+      ...shortcuts, note);
+    dialog.addEventListener('keydown', capture);
+    // YouTube's own keys, such as K for pause, must not react to typing in the panel.
+    for (const type of ['keydown', 'keyup', 'keypress']) host.addEventListener(type, (e) => e.stopPropagation());
+
+    root.append(
+      el('div', { className: 'switch', role: 'group', 'aria-label': 'Service' },
+        service('youtube', 'Open YouTube', PLAY, !music), service('music', 'Open YouTube Music', NOTE, music)),
+      el('button', { type: 'button', className: 'gear', title: 'Player settings', 'aria-label': 'Player settings', onclick: () => { send({ settings: true }); note.textContent = ''; dialog.showModal(); } }, icon(GEAR)),
+      dialog);
+    const shade = () => host.toggleAttribute('dark', music || document.documentElement.hasAttribute('dark'));
+    new MutationObserver(shade).observe(document.documentElement, { attributeFilter: ['dark'] });
+    shade();
+  };
+
+  const show = () => {
+    for (const [name, box] of Object.entries(boxes)) {
+      box.textContent = recording === name ? 'Press keys' : label(settings.keys[name]);
+      box.setAttribute('aria-pressed', String(recording === name));
+      box.setAttribute('aria-label', `${ACTIONS[name]}: ${box.textContent}`);
+    }
+    theme.value = settings.theme;
+    discord.checked = settings.discord;
+  };
+  // Shortcuts are paused while a new one is recorded, or pressing the old one would run it.
+  const record = (name) => {
+    if (!settings || (!name && !recording)) return;
+    recording = name;
+    send({ recording: !!name });
+    note.textContent = name ? 'Press the new shortcut, or Esc to cancel.' : '';
+    show();
+  };
+  const capture = (e) => {
+    if (!recording || [16, 17, 18, 91].includes(e.keyCode)) return;
+    e.preventDefault();
+    const name = recording;
+    record(null);
+    if (e.key === 'Escape') return;
+    const key = { mods: (e.ctrlKey && 1) | (e.altKey && 2) | (e.shiftKey && 4), vk: e.keyCode };
+    const before = JSON.stringify(settings.keys[name]);
+    if (JSON.stringify(key) === before) return;
+    window.__ytrSettings = (s) => {
+      window.__ytrSettings = receive;
+      receive(s);
+      note.textContent = JSON.stringify(s.keys[name]) === JSON.stringify(key) || label(s.keys[name]) === label(key)
+        ? `Saved: ${label(key)}` : 'That shortcut cannot be used. Try Ctrl or Alt with a letter or number, or a function key.';
+    };
+    send({ set: { keys: { [name]: key } } });
+  };
+  // YouTube reads the colour scheme only while loading, so a new theme needs a reload.
+  // YouTube Music is always dark, and a reload would lose its queue.
+  const scheme = matchMedia('(prefers-color-scheme: dark)');
+  const reload = () => {
+    const url = new URL(location.href);
+    const video = document.querySelector('#movie_player video');
+    if (url.pathname === '/watch' && Number.isFinite(video?.duration)) url.searchParams.set('t', `${Math.floor(video.currentTime)}s`);
+    if (url.href === location.href) location.reload();
+    else location.replace(url);
+  };
+  const receive = (s) => {
+    settings = s;
+    // An appearance chosen in YouTube's own menu would win over this setting.
+    if (!music && s.theme !== 'system') document.documentElement.toggleAttribute('dark', s.theme === 'dark');
+    if (dialog) show();
+  };
+  window.__ytrSettings = receive;
+
+  // The top bar is rendered after the page loads, so wait for it once.
+  const place = () => {
+    const bar = document.querySelector(music ? 'ytmusic-nav-bar .right-content' : 'ytd-masthead #end');
+    if (!bar) return false;
+    if (!host) {
+      build();
+      send({ settings: true });
+    }
+    bar.prepend(host);
+    return true;
+  };
+  const wait = () => {
+    if (place()) return;
+    const o = new MutationObserver(() => place() && o.disconnect());
+    o.observe(document.documentElement, { childList: true, subtree: true });
+  };
+  addEventListener('DOMContentLoaded', wait);
+  addEventListener('yt-navigate-finish', () => host?.isConnected || wait());
+})();

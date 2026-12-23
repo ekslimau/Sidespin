@@ -1,20 +1,28 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 //! A YouTube / YouTube Music player: one native window, one WebView2 page.
-//! Ctrl+1 opens YouTube, Ctrl+2 opens YouTube Music in the same page.
+//! Ctrl+1 opens YouTube, Ctrl+2 opens YouTube Music in the same page. Ctrl+D shares what plays on Discord.
+//! The page has buttons and a settings panel for the same actions (ui.js).
 
 mod player;
+mod presence;
+mod settings;
 mod shields;
 
+use settings::Settings;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
+use serde_json::{Value, json};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows, WindowExtWindows};
-use tao::window::{Fullscreen, Icon, WindowBuilder};
+use tao::window::{Fullscreen, Icon, Theme, Window, WindowBuilder};
 use windows::Win32::Foundation::HWND;
-use wry::{MemoryUsageLevel, NewWindowResponse, WebContext, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
+use wry::{MemoryUsageLevel, NewWindowResponse, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
 const APP_NAME: &str = "YouTube Player";
 const WINDOW_CLASS: &str = "YouTubeRinganWindow";
@@ -48,6 +56,8 @@ pub enum UserEvent {
     Navigate(String),
     Title(String),
     FullScreen(bool),
+    ToggleDiscord,
+    Page(String),
 }
 
 pub fn data_dir() -> PathBuf {
@@ -66,10 +76,54 @@ fn last_site() -> &'static str {
     }
 }
 
+fn open(url: &str, webview: &WebView) {
+    let _ = std::fs::write(data_dir().join("last-site"), url);
+    let _ = webview.load_url(url);
+}
+
+fn set_theme(window: &Window, webview: &WebView, theme: &str) {
+    let (bar, page) = match theme {
+        "dark" => (Some(Theme::Dark), wry::Theme::Dark),
+        "light" => (Some(Theme::Light), wry::Theme::Light),
+        _ => (None, wry::Theme::Auto),
+    };
+    window.set_theme(bar);
+    let _ = webview.set_theme(page);
+}
+
+/// Applies and saves a change, then tells the page the settings that are now in force.
+fn change(
+    settings: &RefCell<Settings>,
+    change: &Value,
+    window: &Window,
+    webview: &WebView,
+    discord: &mut Option<Sender<Option<Value>>>,
+) {
+    let mut s = settings.borrow_mut();
+    let before = s.clone();
+    s.change(change);
+    if *s != before {
+        s.save();
+    }
+    if s.theme != before.theme {
+        set_theme(window, webview, &s.theme);
+    }
+    if s.discord != before.discord {
+        // Dropping the sender ends the thread, which closes the pipe and clears the status.
+        *discord = s.discord.then(presence::start);
+        let _ = webview.evaluate_script("window.__ytrReport?.()");
+    }
+    let _ = webview.evaluate_script(&format!("window.__ytrSettings?.({})", s.to_json()));
+}
+
 fn main() {
     if player::focus_running_instance(WINDOW_CLASS) {
         return;
     }
+
+    let settings = Rc::new(RefCell::new(Settings::load()));
+    // True while the settings panel records a new shortcut.
+    let recording = Rc::new(Cell::new(false));
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let window = WindowBuilder::new()
@@ -82,16 +136,22 @@ fn main() {
         .expect("failed to create window");
     let hwnd = HWND(window.hwnd() as *mut _);
 
-    let (p_title, p_new) = (event_loop.create_proxy(), event_loop.create_proxy());
+    let (p_title, p_new, p_page) = (event_loop.create_proxy(), event_loop.create_proxy(), event_loop.create_proxy());
     let mut context = WebContext::new(Some(data_dir().join("profile")));
     let webview = WebViewBuilder::new_with_web_context(&mut context)
         .with_background_color((15, 15, 15, 255))
         .with_devtools(cfg!(debug_assertions))
         .with_additional_browser_args(BROWSER_ARGS)
         .with_initialization_script_for_main_only(include_str!("page.js"), true)
+        .with_initialization_script_for_main_only(include_str!("ui.js"), true)
         .with_initialization_script_for_main_only(shields::page_script(), true)
         .with_document_title_changed_handler(move |t| {
             let _ = p_title.send_event(UserEvent::Title(t));
+        })
+        .with_ipc_handler(move |req| {
+            if req.uri().host().is_some_and(|h| h.ends_with(".youtube.com")) {
+                let _ = p_page.send_event(UserEvent::Page(req.into_body()));
+            }
         })
         .with_navigation_handler(|url| {
             let inside = player::belongs_in_app(&url);
@@ -110,11 +170,14 @@ fn main() {
         })
         .build(&window)
         .expect("failed to start WebView2");
-    if let Err(e) = player::attach(&webview.webview(), &webview.controller(), &webview.environment(), event_loop.create_proxy()) {
+    if let Err(e) = player::attach(&webview.webview(), &webview.controller(), &webview.environment(), event_loop.create_proxy(), settings.clone(), recording.clone()) {
         eprintln!("could not attach WebView2 handlers: {e}");
     }
+    set_theme(&window, &webview, &settings.borrow().theme);
     // Loaded only now, so the ad-host filter is in place before the first request.
     let _ = webview.load_url(last_site());
+
+    let mut discord = settings.borrow().discord.then(presence::start);
 
     let mut hidden = false;
     let mut covered_polls = 0;
@@ -131,14 +194,36 @@ fn main() {
             // is delivering a message sent by another process.
             Event::WindowEvent { event: WindowEvent::Focused(_) | WindowEvent::Resized(_), .. } => next_poll = Instant::now(),
             Event::UserEvent(UserEvent::Open(url)) => {
-                let _ = std::fs::write(data_dir().join("last-site"), url);
-                let _ = webview.load_url(url);
+                recording.set(false);
+                open(url, &webview);
             }
             Event::UserEvent(UserEvent::Navigate(url)) => {
                 let _ = webview.load_url(&url);
             }
             Event::UserEvent(UserEvent::Title(t)) => {
                 window.set_title(&if t.is_empty() { APP_NAME.to_string() } else { format!("{t} - {APP_NAME}") });
+            }
+            Event::UserEvent(UserEvent::ToggleDiscord) => {
+                let on = !settings.borrow().discord;
+                change(&settings, &json!({ "discord": on }), &window, &webview, &mut discord);
+                window.set_title(&format!("Discord status {} - {APP_NAME}", if on { "on" } else { "off" }));
+            }
+            Event::UserEvent(UserEvent::Page(message)) => {
+                let m: Value = serde_json::from_str(&message).unwrap_or_default();
+                if let (Some(playing), Some(tx)) = (m.get("playing"), &discord) {
+                    let _ = tx.send(presence::activity(playing));
+                }
+                if let Some(on) = m["recording"].as_bool() {
+                    recording.set(on);
+                }
+                match m["open"].as_str() {
+                    Some("youtube") => open(YOUTUBE, &webview),
+                    Some("music") => open(MUSIC, &webview),
+                    _ => {}
+                }
+                if m.get("settings").is_some() || m.get("set").is_some() {
+                    change(&settings, &m["set"], &window, &webview, &mut discord);
+                }
             }
             Event::UserEvent(UserEvent::FullScreen(on)) => {
                 window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));

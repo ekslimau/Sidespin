@@ -26,4 +26,42 @@
         ? Promise.resolve({ supported: false, smooth: false, powerEfficient: false })
         : decodingInfo(config);
   }
+
+  // Reports what plays for the Discord status. Only player events trigger it, nothing polls.
+  let timer;
+  const player = () => document.querySelector('#movie_player video');
+  const post = (playing) => window.ipc.postMessage(JSON.stringify({ playing }));
+  // YouTube Music has a subscriber flag, YouTube only changes its logo. Null when the page does not say.
+  const account = () => {
+    const signedIn = window.ytcfg?.get('LOGGED_IN');
+    if (signedIn === false) return 'Guest';
+    const logo = document.querySelector('ytd-topbar-logo-renderer')?.data ?? window.ytInitialData?.topbar?.desktopTopbarRenderer?.logo?.topbarLogoRenderer;
+    const premium = window.ytcfg?.get('IS_SUBSCRIBER') ?? (logo && logo.iconImage?.iconType === 'YOUTUBE_PREMIUM_LOGO');
+    return signedIn && premium != null ? (premium ? 'Premium' : 'Free') : null;
+  };
+  const report = () => {
+    const video = player();
+    const meta = navigator.mediaSession?.metadata;
+    if (!video || video.paused || video.ended || !meta?.title) return post(null);
+    const start = Date.now() - (video.currentTime / video.playbackRate) * 1000;
+    const end = start + (video.duration / video.playbackRate) * 1000;
+    post({
+      music: location.hostname === 'music.youtube.com',
+      account: account(),
+      title: meta.title,
+      artist: meta.artist,
+      art: meta.artwork?.at(-1)?.src,
+      start: Math.round(start),
+      end: Number.isFinite(end) ? Math.round(end) : null,
+    });
+  };
+  // The title arrives shortly after playback starts, and a track change fires several events.
+  const later = (e) => {
+    if (e.target !== player()) return;
+    clearTimeout(timer);
+    timer = setTimeout(report, 1500);
+  };
+  for (const type of ['playing', 'pause', 'seeked', 'ratechange', 'emptied']) document.addEventListener(type, later, true);
+  window.addEventListener('pagehide', () => post(null));
+  window.__ytrReport = report;
 })();
