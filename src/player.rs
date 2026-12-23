@@ -12,8 +12,8 @@ use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, M
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GWL_EXSTYLE, GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect, IsIconic, SW_RESTORE,
-    SW_SHOWNORMAL, SetForegroundWindow, ShowWindow, WS_EX_LAYERED,
+    FindWindowW, GWL_EXSTYLE, GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect, IsIconic,
+    IsWindowVisible, SW_RESTORE, SW_SHOW, SW_SHOWNORMAL, SetForegroundWindow, ShowWindow, WS_EX_LAYERED,
 };
 use windows::core::{BOOL, HSTRING, Interface, w};
 
@@ -142,16 +142,23 @@ pub fn open_external(url: &str) {
 
 // ---------------------------------------------------------------- windows
 
-/// Brings an already open player to the front. Returns false if there is none.
+/// Brings an already open player to the front, including one hidden in the tray. Returns false if there is none.
 pub fn focus_running_instance(class: &str) -> bool {
     unsafe {
         let Ok(hwnd) = FindWindowW(&HSTRING::from(class), None) else { return false };
+        if !IsWindowVisible(hwnd).as_bool() {
+            let _ = ShowWindow(hwnd, SW_SHOW);
+        }
         if IsIconic(hwnd).as_bool() {
             let _ = ShowWindow(hwnd, SW_RESTORE);
         }
         let _ = SetForegroundWindow(hwnd);
         true
     }
+}
+
+pub fn is_window_visible(hwnd: HWND) -> bool {
+    unsafe { IsWindowVisible(hwnd).as_bool() }
 }
 
 /// True when another program's fullscreen window is in front, on the same monitor as `own`.

@@ -44,13 +44,20 @@ pub struct Settings {
     pub theme: String,
     /// Off until the user asks for it: it shows other people what is being watched.
     pub discord: bool,
+    /// Closing the window hides it to the system tray while playback continues.
+    pub close_to_tray: bool,
     pub keys: [Key; 3],
 }
 
 impl Default for Settings {
     fn default() -> Self {
         let ctrl = |c: char| Key { mods: CTRL, vk: c as u32 };
-        Settings { theme: "system".into(), discord: false, keys: [ctrl('1'), ctrl('2'), ctrl('D')] }
+        Settings {
+            theme: "system".into(),
+            discord: false,
+            close_to_tray: true,
+            keys: [ctrl('1'), ctrl('2'), ctrl('D')],
+        }
     }
 }
 
@@ -75,6 +82,9 @@ impl Settings {
         if let Some(on) = v["discord"].as_bool() {
             self.discord = on;
         }
+        if let Some(on) = v["closeToTray"].as_bool() {
+            self.close_to_tray = on;
+        }
         let mut keys = self.keys;
         for (key, name) in keys.iter_mut().zip(ACTIONS) {
             *key = Key::parse(&v["keys"][name]).unwrap_or(*key);
@@ -87,7 +97,7 @@ impl Settings {
     pub fn to_json(&self) -> Value {
         let keys: serde_json::Map<_, _> =
             ACTIONS.iter().zip(self.keys).map(|(n, k)| (n.to_string(), json!({ "mods": k.mods, "vk": k.vk }))).collect();
-        json!({ "theme": self.theme, "discord": self.discord, "keys": keys })
+        json!({ "theme": self.theme, "discord": self.discord, "closeToTray": self.close_to_tray, "keys": keys })
     }
 }
 

@@ -8,6 +8,7 @@ mod player;
 mod presence;
 mod settings;
 mod shields;
+mod tray;
 mod update;
 
 use settings::Settings;
@@ -47,6 +48,9 @@ pub enum UserEvent {
     ToggleDiscord,
     Page(String),
     Update(update::Release),
+    TrayShow,
+    TrayPlayPause,
+    TrayQuit,
 }
 
 pub fn data_dir() -> PathBuf {
@@ -233,8 +237,14 @@ fn main() {
     let mut discord = settings.borrow().discord.then(presence::start);
     let mut latest_update: Option<Value> = None;
     update::check_async(event_loop.create_proxy());
+    let mut tray_icon = if std::env::var_os("YTRINGAN_DATA").is_none() {
+        tray::Tray::new(hwnd, event_loop.create_proxy(), APP_NAME)
+    } else {
+        None
+    };
 
     let mut hidden = false;
+    let mut in_tray = false;
     let mut covered_polls = 0;
     let mut next_poll = Instant::now() + COVER_POLL;
 
@@ -242,6 +252,16 @@ fn main() {
         let check = matches!(event, Event::NewEvents(StartCause::ResumeTimeReached { .. }));
         match event {
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
+                if settings.borrow().close_to_tray && tray_icon.is_some() {
+                    in_tray = true;
+                    window.set_visible(false);
+                    if !hidden && webview.set_visible(false).is_ok() {
+                        hidden = true;
+                        let _ = webview.set_memory_usage_level(MemoryUsageLevel::Low);
+                    }
+                    return;
+                }
+                tray_icon = None;
                 *control_flow = ControlFlow::Exit;
                 return;
             }
@@ -294,6 +314,23 @@ fn main() {
                 let _ = webview.evaluate_script(&format!("window.__ytrUpdate?.({info})"));
                 latest_update = Some(info);
             }
+            Event::UserEvent(UserEvent::TrayShow) => {
+                in_tray = false;
+                window.set_visible(true);
+                window.set_minimized(false);
+                window.set_focus();
+                next_poll = Instant::now();
+            }
+            Event::UserEvent(UserEvent::TrayPlayPause) => {
+                let _ = webview.evaluate_script(
+                    "(() => { const v = document.querySelector('#movie_player video, video'); if (v) v.paused ? v.play() : v.pause(); })()",
+                );
+            }
+            Event::UserEvent(UserEvent::TrayQuit) => {
+                tray_icon = None;
+                *control_flow = ControlFlow::Exit;
+                return;
+            }
             Event::UserEvent(UserEvent::FullScreen(on)) => {
                 window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
             }
@@ -301,9 +338,12 @@ fn main() {
         }
 
         if check {
+            if in_tray && player::is_window_visible(hwnd) {
+                in_tray = false;
+            }
             // Two polls in a row, so a fullscreen flash does not blank the page.
-            covered_polls = if player::covered_by_fullscreen(hwnd) { covered_polls + 1 } else { 0 };
-            let hide = window.is_minimized() || covered_polls >= 2;
+            covered_polls = if !in_tray && player::covered_by_fullscreen(hwnd) { covered_polls + 1 } else { 0 };
+            let hide = in_tray || window.is_minimized() || covered_polls >= 2;
             // An invisible page is not drawn, but its audio keeps playing. A failure is retried on the next poll.
             // The video quality stays as it is: changing it empties the player and cuts the sound for about half a second.
             if hide != hidden && webview.set_visible(!hide).is_ok() {
