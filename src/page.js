@@ -345,16 +345,23 @@
   const patchPlayerResponse = (obj) => {
     if (!obj || typeof obj !== 'object') return obj;
     const q = effectiveQuality();
-    if (obj.streamingData?.adaptiveFormats) {
-      obj.streamingData.adaptiveFormats = filterAudioFormats(obj.streamingData.adaptiveFormats, q);
-    }
-    if (obj.playerResponse?.streamingData?.adaptiveFormats) {
-      obj.playerResponse.streamingData.adaptiveFormats = filterAudioFormats(obj.playerResponse.streamingData.adaptiveFormats, q);
+    for (const sd of [obj.streamingData, obj.playerResponse?.streamingData]) {
+      if (!sd?.adaptiveFormats) continue;
+      sd.adaptiveFormats = filterAudioFormats(sd.adaptiveFormats, q);
     }
     return obj;
   };
 
-  // Intercept player API responses (fetch & JSON.parse) before the player picks an audio stream.
+  // Intercept both initial HTML player response and API JSON responses before the player picks an audio stream.
+  let initialPlayerResp;
+  try {
+    Object.defineProperty(window, 'ytInitialPlayerResponse', {
+      configurable: true,
+      enumerable: true,
+      get() { return initialPlayerResp; },
+      set(val) { initialPlayerResp = patchPlayerResponse(val); },
+    });
+  } catch {}
   const origJsonParse = JSON.parse;
   JSON.parse = function (...args) {
     const data = origJsonParse.apply(this, args);
