@@ -65,8 +65,64 @@ fn last_site() -> &'static str {
     }
 }
 
+fn resume_path() -> PathBuf {
+    data_dir().join("last-playback.json")
+}
+
+/// Validates and builds the startup URL from saved playback state, falling back to `last_site()`.
+fn startup_url() -> String {
+    if let Some(v) = std::fs::read_to_string(resume_path()).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
+        if let Some(url) = build_resume_url(v["url"].as_str().unwrap_or(""), v["pos"].as_u64().unwrap_or(0)) {
+            return url;
+        }
+    }
+    last_site().to_string()
+}
+
+fn build_resume_url(url: &str, pos: u64) -> Option<String> {
+    let rest = url.strip_prefix("https://www.youtube.com").or_else(|| url.strip_prefix("https://music.youtube.com"))?;
+    let origin = &url[..url.len() - rest.len()];
+    let (path, query) = match rest.split_once('#').map_or(rest, |(before, _)| before).split_once('?') {
+        Some((p, q)) => (p, Some(q)),
+        None => (rest, None),
+    };
+    if path == "/" || path.is_empty() {
+        return Some(format!("{origin}/"));
+    }
+    if path == "/watch" {
+        let mut params: Vec<String> = query
+            .unwrap_or("")
+            .split('&')
+            .filter(|kv| !kv.is_empty() && !kv.starts_with("t=") && !kv.starts_with("ytr_t="))
+            .map(str::to_string)
+            .collect();
+        if !params.iter().any(|kv| kv.starts_with("v=") && kv.len() > 2) {
+            return None;
+        }
+        if (5..86400).contains(&pos) {
+            params.push(format!("t={pos}"));
+        }
+        return Some(format!("{origin}/watch?{}", params.join("&")));
+    }
+    if path.starts_with("/shorts/") && path.len() > "/shorts/".len() {
+        return Some(format!("{origin}{path}"));
+    }
+    None
+}
+
+fn save_resume(v: &Value) {
+    let Some(url) = v["url"].as_str() else { return };
+    let pos = v["pos"].as_u64().unwrap_or(0).min(86400);
+    if let Some(clean) = build_resume_url(url, pos) {
+        let site = if clean.starts_with(YOUTUBE) { YOUTUBE } else { MUSIC };
+        let _ = std::fs::write(data_dir().join("last-site"), site);
+        let _ = std::fs::write(resume_path(), json!({ "url": clean, "pos": pos }).to_string());
+    }
+}
+
 fn open(url: &str, webview: &WebView) {
     let _ = std::fs::write(data_dir().join("last-site"), url);
+    let _ = std::fs::write(resume_path(), json!({ "url": url, "pos": 0 }).to_string());
     let _ = webview.load_url(url);
 }
 
@@ -172,7 +228,7 @@ fn main() {
     }
     set_theme(&window, &webview, &settings.borrow().theme);
     // Loaded only now, so the ad-host filter is in place before the first request.
-    let _ = webview.load_url(last_site());
+    let _ = webview.load_url(&startup_url());
 
     let mut discord = settings.borrow().discord.then(presence::start);
     let mut latest_update: Option<Value> = None;
@@ -220,6 +276,9 @@ fn main() {
                     Some("music") => open(MUSIC, &webview),
                     _ => {}
                 }
+                if let Some(resume) = m.get("resume") {
+                    save_resume(resume);
+                }
                 if let Some(url) = m["openUpdate"].as_str().filter(|u| update::is_valid_release_url(u)) {
                     player::open_external(url);
                 }
@@ -255,4 +314,27 @@ fn main() {
         }
         *control_flow = ControlFlow::WaitUntil(next_poll);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resume_url_sanitizes_and_sets_position() {
+        assert_eq!(
+            build_resume_url("https://music.youtube.com/watch?v=abc123&list=RD1&t=12", 95).as_deref(),
+            Some("https://music.youtube.com/watch?v=abc123&list=RD1&t=95")
+        );
+        assert_eq!(
+            build_resume_url("https://www.youtube.com/watch?v=abc123&t=40", 2).as_deref(),
+            Some("https://www.youtube.com/watch?v=abc123")
+        );
+        assert_eq!(
+            build_resume_url("https://www.youtube.com/shorts/xyz999", 10).as_deref(),
+            Some("https://www.youtube.com/shorts/xyz999")
+        );
+        assert!(build_resume_url("https://evil.example/watch?v=abc", 10).is_none());
+        assert!(build_resume_url("https://www.youtube.com/watch", 10).is_none());
+    }
 }

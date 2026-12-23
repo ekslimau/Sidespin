@@ -236,4 +236,61 @@
   });
   window.addEventListener('pagehide', () => post(null));
   window.__ytrReport = report;
+
+  // Save current track and position so the next launch picks up where playback left off.
+  let lastSavedUrl = '', lastSavedPos = -1, resumeTimer;
+  const savePlayback = (force = false) => {
+    const u = new URL(location.href);
+    if (u.pathname !== '/watch' && !u.pathname.startsWith('/shorts/')) return;
+    const video = player();
+    const controls = document.getElementById('movie_player');
+    const dur = video && Number.isFinite(video.duration) ? (controls?.getDuration?.() ?? video.duration) : 0;
+    let pos = Math.floor(controls?.getCurrentTime?.() ?? video?.currentTime ?? 0);
+    if (!Number.isFinite(pos) || pos < 0 || (dur > 0 && dur - pos < 5)) pos = 0;
+    const url = u.origin + u.pathname + u.search;
+    if (!force && url === lastSavedUrl && Math.abs(pos - lastSavedPos) < 5) return;
+    lastSavedUrl = url;
+    lastSavedPos = pos;
+    window.ipc.postMessage(JSON.stringify({ resume: { url, pos } }));
+  };
+  const syncResumeTimer = () => {
+    clearInterval(resumeTimer);
+    const v = player();
+    if (v && !v.paused && !v.ended) {
+      resumeTimer = setInterval(() => savePlayback(false), 10000);
+    }
+  };
+  for (const type of ['playing', 'pause', 'seeked']) {
+    document.addEventListener(type, (e) => {
+      if (e.target !== player()) return;
+      savePlayback(true);
+      syncResumeTimer();
+    }, true);
+  }
+  window.addEventListener('pagehide', () => savePlayback(true));
+  window.addEventListener('beforeunload', () => savePlayback(true));
+
+  // YouTube Music sometimes ignores &t= on initial load; seek once if the launch URL carries a timestamp.
+  const initParams = new URLSearchParams(location.search);
+  const initVideo = initParams.get('v');
+  const initTarget = Number.parseInt(initParams.get('t') || '', 10);
+  if (location.hostname === 'music.youtube.com' && initVideo && initTarget >= 5) {
+    let sought = false;
+    const trySeek = (e) => {
+      if (sought || e.target !== player()) return;
+      const cur = new URLSearchParams(location.search).get('v');
+      if (cur && cur !== initVideo) { sought = true; return; }
+      const v = e.target;
+      if (!Number.isFinite(v.duration) || v.duration <= initTarget) return;
+      sought = true;
+      if (Math.abs(v.currentTime - initTarget) > 3) {
+        const controls = document.getElementById('movie_player');
+        if (controls?.seekTo) controls.seekTo(initTarget, true);
+        else v.currentTime = initTarget;
+      }
+    };
+    for (const type of ['loadedmetadata', 'canplay', 'playing']) {
+      document.addEventListener(type, trySeek, true);
+    }
+  }
 })();
