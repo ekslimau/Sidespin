@@ -9,6 +9,7 @@ mod presence;
 mod settings;
 mod shields;
 mod sponsor;
+mod stats;
 mod tray;
 mod update;
 
@@ -272,6 +273,7 @@ fn main() {
     let _ = webview.load_url(&startup_url());
 
     let mut discord = settings.borrow().discord.then(presence::start);
+    let mut stats = stats::Stats::load();
     let mut latest_update: Option<Value> = None;
     update::check_async(event_loop.create_proxy());
     let mut tray_icon = if std::env::var_os("YTRINGAN_DATA").is_none() {
@@ -299,6 +301,7 @@ fn main() {
                     return;
                 }
                 tray_icon = None;
+                stats.flush(stats::now_unix());
                 *control_flow = ControlFlow::Exit;
                 return;
             }
@@ -322,8 +325,20 @@ fn main() {
             }
             Event::UserEvent(UserEvent::Page(message)) => {
                 let m: Value = serde_json::from_str(&message).unwrap_or_default();
-                if let (Some(playing), Some(tx)) = (m.get("playing"), &discord) {
-                    let _ = tx.send(presence::activity(playing));
+                if let Some(playing) = m.get("playing") {
+                    stats.on_report(playing, settings.borrow().stats_enabled, stats::now_unix());
+                    if let Some(tx) = &discord {
+                        let _ = tx.send(presence::activity(playing));
+                    }
+                }
+                if m.get("getStats").is_some() {
+                    let summary = stats.summary_json(stats::now_unix());
+                    let _ = webview.evaluate_script(&format!("window.__ytrStats?.({summary})"));
+                }
+                if m.get("clearStats").is_some() {
+                    stats.clear();
+                    let summary = stats.summary_json(stats::now_unix());
+                    let _ = webview.evaluate_script(&format!("window.__ytrStats?.({summary})"));
                 }
                 if let Some(on) = m["recording"].as_bool() {
                     recording.set(on);
@@ -355,6 +370,9 @@ fn main() {
                 }
                 if m.get("settings").is_some() || m.get("set").is_some() {
                     change(&settings, &m["set"], &window, &webview, &mut discord);
+                    if !settings.borrow().stats_enabled {
+                        stats.pause(stats::now_unix());
+                    }
                     if m.get("settings").is_some() {
                         send_custom_bg(&webview, load_custom_bg().as_deref());
                     }
@@ -387,6 +405,7 @@ fn main() {
             }
             Event::UserEvent(UserEvent::TrayQuit) => {
                 tray_icon = None;
+                stats.flush(stats::now_unix());
                 *control_flow = ControlFlow::Exit;
                 return;
             }

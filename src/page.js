@@ -289,8 +289,8 @@
         : decodingInfo(config);
   }
 
-  // Reports what plays for the Discord status. Only player events trigger it, nothing polls.
-  let timer;
+  // Reports what plays for Discord and local listening stats. Only player events trigger it, nothing polls.
+  let timer, playSeq = 0, lastTrackSig = '', lastSeenTime = 0;
   const player = () => document.querySelector('#movie_player video');
   const post = (playing) => window.ipc.postMessage(JSON.stringify({ playing }));
   // YouTube Music has a subscriber flag, YouTube only changes its logo. Null when the page does not say.
@@ -394,6 +394,11 @@
     const length = Number.isFinite(video.duration) ? (controls.getDuration?.() ?? video.duration) : Infinity;
     const start = Date.now() - (at / video.playbackRate) * 1000;
     const end = start + (length / video.playbackRate) * 1000;
+    const sig = `${location.hostname === 'music.youtube.com'}|${meta.title}|${meta.artist || ''}`;
+    if (sig !== lastTrackSig) {
+      lastTrackSig = sig;
+      playSeq += 1;
+    }
     post({
       music: location.hostname === 'music.youtube.com',
       account: account(),
@@ -402,8 +407,25 @@
       art: meta.artwork?.at(-1)?.src,
       start: Math.round(start),
       end: Number.isFinite(end) ? Math.round(end) : null,
+      playId: playSeq,
     });
   };
+  // Detect looped/replayed tracks so repeat-one counts each full replay cleanly.
+  document.addEventListener('ended', (e) => {
+    if (e.target !== player()) return;
+    lastTrackSig = '';
+    lastSeenTime = 0;
+    post(null);
+  }, true);
+  document.addEventListener('timeupdate', (e) => {
+    if (e.target !== player()) return;
+    const t = e.target.currentTime;
+    if (lastSeenTime > 20 && t < 3 && !e.target.paused) {
+      playSeq += 1;
+      later();
+    }
+    lastSeenTime = t;
+  }, true);
   // The title arrives shortly after playback starts, and a track change fires several events.
   const later = () => {
     clearTimeout(timer);

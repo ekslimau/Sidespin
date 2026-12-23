@@ -35,6 +35,28 @@
     .btn-secondary:hover { background: var(--soft); }
     .inline { display: inline-flex; align-items: center; gap: 8px; }
     input[type=range] { width: 120px; height: auto; }
+    .stats-dialog { width: min(500px, calc(100vw - 32px)); }
+    .tabs { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--soft); margin-bottom: 14px; }
+    .tabs button { height: 30px; padding: 0 14px; border-radius: 9px; font-weight: 600; }
+    .tabs button[aria-selected=true] { background: var(--on); color: var(--onfg); }
+    .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .kpi { padding: 12px; border-radius: 12px; background: var(--soft); border: 1px solid var(--line); }
+    .kpi-val { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
+    .kpi-lbl { font-size: 12px; font-weight: 600; }
+    .sec-title { margin: 16px 0 8px; font-size: 14px; font-weight: 700; }
+    .rank-list { display: flex; flex-direction: column; gap: 8px; }
+    .rank-item { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 10px;
+      border-radius: 10px; background: var(--soft); }
+    .rank-num { font-weight: 700; font-variant-numeric: tabular-nums; }
+    .rank-main { min-width: 0; }
+    .rank-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rank-sub { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rank-bar { height: 4px; margin-top: 5px; border-radius: 2px; background: var(--line); overflow: hidden; }
+    .rank-fill { height: 100%; border-radius: 2px; background: var(--accent, #d92b3a); }
+    .rank-meta { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .stats-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+    .btn-danger { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #e5485d; color: var(--fg); font-weight: 600; }
+    .btn-danger:hover { background: #e5485d; color: #fff; }
     @media (max-width: 1000px) { .switch span { display: none; } .switch button { padding: 0 9px; } }
     @media (max-width: 700px) { :host { position: fixed; right: 16px; top: calc(100vh - 136px); z-index: 3000; margin: 0; padding: 4px; border-radius: 24px; background: var(--bg); box-shadow: 0 0 0 1px var(--line); } }
     dialog { width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); color: var(--fg); }
@@ -50,6 +72,7 @@
   const PLAY = 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm6 3.5v7l6-3.5z';
   const NOTE = 'M12 3v10.6A4 4 0 1 0 14 17V7h4V3z';
   const GEAR = 'M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.2h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.7h4l.4-2.7a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z';
+  const CHART = 'M4 19h16v2H4zm2-7h3v6H6zm5-5h3v11h-3zm5-4h3v15h-3z';
   const ACTIONS = { youtube: 'Open YouTube', music: 'Open YouTube Music', discord: 'Discord status on or off' };
 
   // YouTube enforces Trusted Types, so everything is built without innerHTML.
@@ -74,7 +97,8 @@
   const label = ({ mods, vk }) => [mods & 1 && 'Ctrl', mods & 2 && 'Alt', mods & 4 && 'Shift',
     vk >= 112 && vk <= 135 ? 'F' + (vk - 111) : NAMES[vk] ?? String.fromCharCode(vk)].filter(Boolean).join(' + ');
 
-  let host, dialog, theme, discord, closeToTray, sponsorBlock, smoothFade, audioQuality, highOpt, dynamicColor, season, bgDim, bgClear, note, settings, recording, gear, updateBanner, updateText, updateInfo, customBgData;
+  let host, dialog, statsDialog, statsBody, statsTab = music ? 'music' : 'video', statsData, clearArmed = false, statsClearBtn;
+  let theme, discord, closeToTray, sponsorBlock, smoothFade, audioQuality, highOpt, dynamicColor, season, bgDim, bgClear, statsEnabled, note, settings, recording, gear, updateBanner, updateText, updateInfo, customBgData;
   const boxes = {};
   const bgSheet = new CSSStyleSheet();
   document.adoptedStyleSheets.push(bgSheet);
@@ -212,6 +236,7 @@
       if (settings) settings.bgDim = Number(bgDim.value);
       renderCustomBg();
     }, onchange: () => send({ set: { bgDim: Number(bgDim.value) } }) });
+    statsEnabled = el('input', { type: 'checkbox', id: 'stats-enabled', onchange: () => send({ set: { statsEnabled: statsEnabled.checked } }) });
     const look = el('select', { className: 'box', id: 'look', onchange: () => {
       localStorage.setItem('ytr-look', look.value);
       useLook(look.value !== 'original');
@@ -245,17 +270,46 @@
       el('div', { className: 'row' }, el('label', { htmlFor: 'season' }, 'Seasonal theme'), season),
       el('div', { className: 'row' }, el('span', {}, 'Custom background'), bgControls),
       el('div', { className: 'row' }, el('label', { htmlFor: 'bg-dim' }, 'Background overlay'), bgDim),
+      el('div', { className: 'row' }, el('label', { htmlFor: 'stats-enabled' }, 'Track listening stats'), statsEnabled),
       ...shortcuts, note);
     dialog.addEventListener('keydown', capture);
+
+    statsBody = el('div', {});
+    statsClearBtn = el('button', { type: 'button', className: 'btn-danger', onclick: () => {
+      if (!clearArmed) {
+        clearArmed = true;
+        statsClearBtn.textContent = 'Confirm clear';
+        return;
+      }
+      clearArmed = false;
+      statsClearBtn.textContent = 'Clear data';
+      send({ clearStats: true });
+    } }, 'Clear data');
+    statsDialog = el('dialog', { className: 'stats-dialog', 'aria-label': 'Your Stats', onclose: () => {
+      clearArmed = false;
+      statsClearBtn.textContent = 'Clear data';
+    } },
+      el('header', {}, el('h2', {}, 'Your Stats'), el('button', { type: 'button', className: 'box', onclick: () => statsDialog.close() }, 'Close')),
+      statsBody,
+      el('div', { className: 'stats-foot' },
+        el('span', {}, 'Stored locally on this PC'),
+        statsClearBtn));
     // YouTube's own keys, such as K for pause, must not react to typing in the panel.
     for (const type of ['keydown', 'keyup', 'keypress']) host.addEventListener(type, (e) => e.stopPropagation());
 
     gear = el('button', { type: 'button', className: 'gear', title: 'Player settings', 'aria-label': 'Player settings', onclick: () => { send({ settings: true }); note.textContent = ''; dialog.showModal(); } }, icon(GEAR));
+    const statsBtn = el('button', { type: 'button', className: 'gear', title: 'Your Stats', 'aria-label': 'Your Stats', onclick: () => {
+      send({ getStats: true });
+      renderStats();
+      statsDialog.showModal();
+    } }, icon(CHART));
     root.append(
       el('div', { className: 'switch', role: 'group', 'aria-label': 'Service' },
         service('youtube', 'Open YouTube', PLAY, !music), service('music', 'Open YouTube Music', NOTE, music)),
+      statsBtn,
       gear,
-      dialog);
+      dialog,
+      statsDialog);
     renderUpdate();
     const shade = () => host.toggleAttribute('dark', music || document.documentElement.hasAttribute('dark'));
     new MutationObserver(shade).observe(document.documentElement, { attributeFilter: ['dark'] });
@@ -282,6 +336,7 @@
     dynamicColor.checked = settings.dynamicColor !== false;
     season.value = settings.season || 'auto';
     bgDim.value = String(settings.bgDim ?? 72);
+    statsEnabled.checked = settings.statsEnabled !== false;
     renderCustomBg();
   };
   // Shortcuts are paused while a new one is recorded, or pressing the old one would run it.
@@ -354,6 +409,54 @@
   window.__ytrUpdate = (info) => {
     updateInfo = info;
     renderUpdate();
+  };
+  const fmtDuration = (secs) => {
+    const s = Math.max(0, Math.floor(secs || 0));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    if (h > 0) return `${h}h ${m}m`;
+    if (m > 0) return `${m}m`;
+    return `${s}s`;
+  };
+  const renderStats = () => {
+    if (!statsBody) return;
+    statsBody.replaceChildren();
+    const isMusic = statsTab === 'music';
+    const b = statsData?.[statsTab] || { seconds: 0, plays: 0, sessions: 0, avgSession: 0, topTracks: [], topArtists: [] };
+    const tabs = el('div', { className: 'tabs', role: 'tablist' },
+      el('button', { type: 'button', role: 'tab', 'aria-selected': String(isMusic), onclick: () => { statsTab = 'music'; renderStats(); } }, 'Music'),
+      el('button', { type: 'button', role: 'tab', 'aria-selected': String(!isMusic), onclick: () => { statsTab = 'video'; renderStats(); } }, 'Videos'));
+    const kpis = el('div', { className: 'kpis' },
+      el('div', { className: 'kpi' }, el('div', { className: 'kpi-val' }, fmtDuration(b.seconds)), el('div', { className: 'kpi-lbl' }, isMusic ? 'Listening time' : 'Watch time')),
+      el('div', { className: 'kpi' }, el('div', { className: 'kpi-val' }, String(b.plays || 0)), el('div', { className: 'kpi-lbl' }, 'Total plays')),
+      el('div', { className: 'kpi' }, el('div', { className: 'kpi-val' }, fmtDuration(b.avgSession)), el('div', { className: 'kpi-lbl' }, 'Avg. session')));
+
+    const list = (items, getName, getSub) => {
+      if (!items?.length) return el('p', {}, 'Play for at least 30 seconds to see stats here.');
+      const max = Math.max(1, items[0].plays || items[0].seconds || 1);
+      return el('div', { className: 'rank-list' }, ...items.map((item, i) => {
+        const pct = Math.max(8, Math.round(((item.plays || item.seconds) / max) * 100));
+        const fill = el('div', { className: 'rank-fill' });
+        fill.style.width = `${pct}%`;
+        return el('div', { className: 'rank-item' },
+          el('span', { className: 'rank-num' }, String(i + 1)),
+          el('div', { className: 'rank-main' },
+            el('div', { className: 'rank-name' }, getName(item)),
+            ...(getSub ? [el('div', { className: 'rank-sub' }, getSub(item))] : []),
+            el('div', { className: 'rank-bar' }, fill)),
+          el('span', { className: 'rank-meta' }, `${item.plays}x · ${fmtDuration(item.seconds)}`));
+      }));
+    };
+    statsBody.append(
+      tabs,
+      kpis,
+      el('h3', { className: 'sec-title' }, isMusic ? 'Top songs' : 'Top videos'),
+      list(b.topTracks, (t) => t.title, (t) => t.artist),
+      el('h3', { className: 'sec-title' }, isMusic ? 'Top artists' : 'Top channels'),
+      list(b.topArtists, (a) => a.name, null));
+  };
+  window.__ytrStats = (data) => {
+    statsData = data;
+    renderStats();
   };
   window.__ytrCustomBg = (dataUrl) => {
     customBgData = dataUrl || null;
