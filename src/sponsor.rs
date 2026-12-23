@@ -9,11 +9,15 @@ use std::time::Duration;
 use tao::event_loop::EventLoopProxy;
 
 const API_BASE: &str = "https://sponsor.ajay.app/api/skipSegments/";
-const CATEGORIES: &str = r#"categories=["sponsor","music_offtopic"]"#;
+/// `["sponsor","music_offtopic"]`, percent-encoded because ureq rejects raw quotes and brackets.
+const CATEGORIES: &str = "categories=%5B%22sponsor%22,%22music_offtopic%22%5D";
 const MAX_CACHE: usize = 64;
 
-fn cache() -> &'static Mutex<HashMap<String, Vec<[f64; 2]>>> {
-    static CACHE: OnceLock<Mutex<HashMap<String, Vec<[f64; 2]>>>> = OnceLock::new();
+/// Start, end and category. Reaches the page as `[start, end, "category"]`.
+pub type Segment = (f64, f64, String);
+
+fn cache() -> &'static Mutex<HashMap<String, Vec<Segment>>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, Vec<Segment>>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -27,13 +31,14 @@ pub fn lookup_async(video_id: String, proxy: EventLoopProxy<UserEvent>) {
     }
     if let Ok(map) = cache().lock() {
         if let Some(segs) = map.get(&video_id) {
-            let _ = proxy.send_event(UserEvent::Sponsor { video_id, segments: segs.clone() });
+            let _ = proxy.send_event(UserEvent::Sponsor { video_id, segments: Some(segs.clone()) });
             return;
         }
     }
     std::thread::spawn(move || {
-        let segments = fetch_segments(&video_id).unwrap_or_default();
-        if let Ok(mut map) = cache().lock() {
+        let segments = fetch_segments(&video_id);
+        // A failed request is not cached, so the page can ask again.
+        if let (Some(segments), Ok(mut map)) = (&segments, cache().lock()) {
             if map.len() >= MAX_CACHE {
                 map.clear();
             }
@@ -43,21 +48,27 @@ pub fn lookup_async(video_id: String, proxy: EventLoopProxy<UserEvent>) {
     });
 }
 
-fn fetch_segments(video_id: &str) -> Option<Vec<[f64; 2]>> {
-    let prefix = hash_prefix(video_id);
-    let url = format!("{API_BASE}{prefix}?{CATEGORIES}");
-    let mut resp = ureq::get(&url)
+fn segments_url(video_id: &str) -> String {
+    format!("{API_BASE}{}?{CATEGORIES}", hash_prefix(video_id))
+}
+
+/// None when the request failed, an empty list when the video has no segments.
+fn fetch_segments(video_id: &str) -> Option<Vec<Segment>> {
+    let resp = ureq::get(segments_url(video_id))
         .header("User-Agent", concat!("YouTube-Player/", env!("CARGO_PKG_VERSION")))
         .config()
         .timeout_global(Some(Duration::from_secs(6)))
         .build()
-        .call()
-        .ok()?;
+        .call();
+    let mut resp = match resp {
+        Err(ureq::Error::StatusCode(404)) => return Some(Vec::new()),
+        other => other.ok()?,
+    };
     let body = resp.body_mut().with_config().limit(512 * 1024).read_to_string().ok()?;
     Some(parse_segments(&body, video_id))
 }
 
-fn parse_segments(body: &str, video_id: &str) -> Vec<[f64; 2]> {
+fn parse_segments(body: &str, video_id: &str) -> Vec<Segment> {
     let Ok(Value::Array(entries)) = serde_json::from_str::<Value>(body) else { return Vec::new() };
     let mut out = Vec::new();
     for entry in entries {
@@ -73,14 +84,14 @@ fn parse_segments(body: &str, video_id: &str) -> Vec<[f64; 2]> {
                 if let Some(pair) = seg["segment"].as_array() {
                     if let (Some(a), Some(b)) = (pair.first().and_then(Value::as_f64), pair.get(1).and_then(Value::as_f64)) {
                         if a.is_finite() && b.is_finite() && a >= 0.0 && b > a + 0.5 {
-                            out.push([a, b]);
+                            out.push((a, b, seg["category"].as_str().unwrap_or("sponsor").to_string()));
                         }
                     }
                 }
             }
         }
     }
-    out.sort_by(|x, y| x[0].total_cmp(&y[0]));
+    out.sort_by(|x, y| x.0.total_cmp(&y.0));
     out
 }
 
@@ -163,16 +174,21 @@ mod tests {
     }
 
     #[test]
+    fn request_url_is_valid() {
+        assert!(ureq::http::Uri::try_from(segments_url("aqz-KE-bpKQ")).is_ok());
+    }
+
+    #[test]
     fn parses_only_matching_skip_segments() {
         let body = r#"[
             {"videoID":"other123456","segments":[{"segment":[1.0,5.0],"actionType":"skip"}]},
             {"videoID":"aqz-KE-bpKQ","segments":[
-                {"segment":[40.5,62.0],"actionType":"skip"},
+                {"segment":[40.5,62.0],"actionType":"skip","category":"music_offtopic"},
                 {"segment":[10.0,15.0],"actionType":"mute"},
                 {"segment":[12.0,22.5],"actionType":"skip"}
             ]}
         ]"#;
-        assert_eq!(parse_segments(body, "aqz-KE-bpKQ"), vec![[12.0, 22.5], [40.5, 62.0]]);
+        assert_eq!(parse_segments(body, "aqz-KE-bpKQ"), vec![(12.0, 22.5, "sponsor".to_string()), (40.5, 62.0, "music_offtopic".to_string())]);
         assert!(is_valid_video_id("aqz-KE-bpKQ"));
         assert!(!is_valid_video_id("short"));
         assert!(!is_valid_video_id("../etc/pass"));

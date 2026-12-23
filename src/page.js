@@ -17,13 +17,18 @@
   let fadeEnabled = true;
 
   const curve = (x) => (onYouTube ? (Math.pow(16, x) - 1) / 15 : x);
+  // YouTube hands over slider * loudness correction. Only the slider part is curved, or quieted videos get quieted twice.
+  const target = (el, x) => {
+    const slider = onYouTube ? el.closest('.html5-video-player')?.getVolume?.() / 100 : 0;
+    return slider > 0 ? curve(slider) * Math.min(1, x / slider) : curve(x);
+  };
   const uncurve = (y) => (onYouTube ? Math.log(1 + 15 * y) / Math.log(16) : y);
   const getScale = (el) => fadeScale.get(el) ?? 1;
   const applyNativeVol = (el, x) => {
     if (!volDesc?.set) return;
     internalVol = true;
     try {
-      volDesc.set.call(el, Math.min(1, Math.max(0, curve(x) * getScale(el))));
+      volDesc.set.call(el, Math.min(1, Math.max(0, target(el, x) * getScale(el))));
     } finally {
       internalVol = false;
     }
@@ -91,6 +96,8 @@
     const wasPaused = this.paused;
     const wasFadingOut = fadingOut.has(this);
     stopFade(this);
+    // Finish the delayed pause first: without its events YouTube keeps showing "Play" while the sound runs.
+    if (wasFadingOut) nativePause.call(this);
     if (wasPaused) {
       fadeScale.set(this, 0);
       applyNativeVol(this, readLogical(this));
@@ -117,11 +124,12 @@
       return nativePause.apply(this, args);
     }
     if (fadingOut.has(this)) return;
-    fadingOut.add(this);
     rampFade(this, 0, 180, () => {
       fadingOut.delete(this);
       nativePause.apply(this, args);
     });
+    // After rampFade, which clears the mark of any earlier fade.
+    fadingOut.add(this);
   };
   for (const type of ['ended', 'emptied']) {
     document.addEventListener(type, (e) => {
@@ -303,83 +311,30 @@
   };
   window.__ytrAccount = account;
 
-  // Audio quality preference: filters only among server-authorized audio formats in player responses
-  // and forwards YouTube Music's own quality setting (High requires an active Premium account).
+  // Audio quality preference. YouTube's server picks the stream, so Low uses the player's own
+  // low-audio option, and Medium and High its quality setting (High requires an active Premium account).
   let audioQuality = localStorage.getItem('ytr-audio-quality') || 'medium';
   const effectiveQuality = () => {
     const acct = account();
     return audioQuality === 'high' && (acct === 'Guest' || acct === 'Free') ? 'medium' : audioQuality;
   };
-  const filterAudioFormats = (formats, q) => {
-    if (!Array.isArray(formats) || !formats.length) return formats;
-    const audio = formats.filter((f) => typeof f?.mimeType === 'string' && f.mimeType.startsWith('audio/'));
-    if (audio.length <= 1) return formats;
-    const bitrate = (f) => Number(f.bitrate || f.averageBitrate || 0);
-    // Group by audioTrack id (multi-language dubs) so alternate tracks are never accidentally dropped.
-    const groups = new Map();
-    for (const f of audio) {
-      const key = f.audioTrack?.id || 'default';
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(f);
-    }
-    const keep = new Set();
-    for (const list of groups.values()) {
-      const sorted = [...list].sort((a, b) => bitrate(a) - bitrate(b));
-      let chosen = [];
-      if (q === 'low') {
-        chosen = sorted.filter((f) => bitrate(f) > 0 && bitrate(f) <= 75000);
-        if (!chosen.length) chosen = [sorted[0]];
-      } else if (q === 'high') {
-        chosen = sorted.filter((f) => bitrate(f) >= 170000);
-        if (!chosen.length) chosen = sorted.slice(-2);
-      } else {
-        chosen = sorted.filter((f) => bitrate(f) >= 95000 && bitrate(f) <= 170000);
-        if (!chosen.length) chosen = sorted.filter((f) => bitrate(f) <= 170000);
-        if (!chosen.length) chosen = [sorted[0]];
-      }
-      for (const f of chosen) keep.add(f);
-    }
-    if (!keep.size) return formats;
-    return formats.filter((f) => !(typeof f?.mimeType === 'string' && f.mimeType.startsWith('audio/')) || keep.has(f));
-  };
-  const patchPlayerResponse = (obj) => {
-    if (!obj || typeof obj !== 'object') return obj;
-    const q = effectiveQuality();
-    for (const sd of [obj.streamingData, obj.playerResponse?.streamingData]) {
-      if (!sd?.adaptiveFormats) continue;
-      sd.adaptiveFormats = filterAudioFormats(sd.adaptiveFormats, q);
-    }
-    return obj;
-  };
-
-  // Intercept both initial HTML player response and API JSON responses before the player picks an audio stream.
-  let initialPlayerResp;
-  try {
-    Object.defineProperty(window, 'ytInitialPlayerResponse', {
-      configurable: true,
-      enumerable: true,
-      get() { return initialPlayerResp; },
-      set(val) { initialPlayerResp = patchPlayerResponse(val); },
-    });
-  } catch {}
-  const origJsonParse = JSON.parse;
-  JSON.parse = function (...args) {
-    const data = origJsonParse.apply(this, args);
-    if (data && typeof data === 'object' && (data.streamingData?.adaptiveFormats || data.playerResponse?.streamingData?.adaptiveFormats)) {
-      patchPlayerResponse(data);
-    }
-    return data;
-  };
-  if (typeof Response !== 'undefined' && Response.prototype.json) {
-    const origRespJson = Response.prototype.json;
-    Response.prototype.json = function (...args) {
-      return origRespJson.apply(this, args).then((data) => {
-        if (data && typeof data === 'object' && (data.streamingData?.adaptiveFormats || data.playerResponse?.streamingData?.adaptiveFormats)) {
-          patchPlayerResponse(data);
-        }
-        return data;
-      });
+  // Every way of loading a video reads this option from a plain object, so one inherited value covers them all.
+  Object.defineProperty(Object.prototype, 'prefer_low_quality_audio', {
+    configurable: true,
+    get: () => (audioQuality === 'low' ? true : undefined),
+    set(value) { Object.defineProperty(this, 'prefer_low_quality_audio', { value, configurable: true, enumerable: true, writable: true }); },
+  });
+  // www.youtube.com leaves the switch off that sends the option to the server. Set it before the player starts.
+  if (onYouTube) {
+    const sendsPreference = () => {
+      const configs = window.ytcfg?.get?.('WEB_PLAYER_CONTEXT_CONFIGS');
+      if (!configs) return;
+      observer.disconnect();
+      for (const c of Object.values(configs)) c.serializedExperimentFlags += '&html5_send_audio_quality_preference=true';
     };
+    const observer = new MutationObserver(sendsPreference);
+    observer.observe(document, { childList: true, subtree: true });
+    document.addEventListener('DOMContentLoaded', () => observer.disconnect(), { once: true });
   }
   const applyYtmQualitySetting = () => {
     const c = document.getElementById('movie_player');
@@ -476,6 +431,7 @@
       window._lact = Date.now();
       resumeTimer = setInterval(() => {
         window._lact = Date.now();
+        window.ipc.postMessage('{"tick":true}');
         savePlayback(false);
       }, 10000);
     }
@@ -575,7 +531,7 @@
     sbSkipped = new Set();
     window.ipc.postMessage(JSON.stringify({ sponsor: id }));
   };
-  const showSponsorToast = (startSec) => {
+  const showSponsorToast = (startSec, category) => {
     const p = document.getElementById('movie_player');
     if (!p) return;
     sbToast?.remove();
@@ -590,7 +546,7 @@
       sbToast?.remove();
     };
     const msg = document.createElement('span');
-    msg.textContent = 'Skipped sponsor';
+    msg.textContent = category === 'music_offtopic' ? 'Skipped non-music part' : 'Skipped sponsor';
     sbToast = document.createElement('div');
     sbToast.className = 'ytr-sb-toast';
     sbToast.setAttribute('role', 'status');
@@ -601,8 +557,9 @@
   };
   window.__ytrSponsor = (id, segments) => {
     if (id !== currentVideoId()) return;
-    sbVideo = id;
-    sbSegments = Array.isArray(segments) ? segments : [];
+    // Null means the request failed: the next playing event asks again.
+    sbVideo = segments ? id : '';
+    sbSegments = segments || [];
     sbSkipped = new Set();
   };
   document.addEventListener('timeupdate', (e) => {
@@ -613,13 +570,13 @@
     const t = v.currentTime;
     for (let i = 0; i < sbSegments.length; i++) {
       if (sbSkipped.has(i)) continue;
-      const [start, end] = sbSegments[i];
+      const [start, end, category] = sbSegments[i];
       if (t >= start && t < end - 0.5) {
         sbSkipped.add(i);
         const c = document.getElementById('movie_player');
         if (c?.seekTo) c.seekTo(end, true);
         else v.currentTime = end;
-        showSponsorToast(start);
+        showSponsorToast(start, category);
         break;
       }
     }

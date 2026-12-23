@@ -152,7 +152,8 @@ impl Stats {
         self.save();
     }
 
-    fn settle_active(&mut self, now: u64) {
+    /// Counts playback so far. Called every few seconds while playing, so it leaves saving to the next event.
+    pub fn settle_active(&mut self, now: u64) {
         let Some(active) = self.active.as_mut() else { return };
         let Some(since) = active.running_since else { return };
         let delta = now.saturating_sub(since).min(MAX_STEP_SECS);
@@ -388,6 +389,16 @@ mod tests {
         let restored = Stats::from_json(&s.to_storage_json());
         assert_eq!(restored.music, s.music);
         assert_eq!(restored.video, s.video);
+    }
+
+    #[test]
+    fn long_playback_without_events_counts_fully() {
+        let mut s = Stats::default();
+        s.on_report(&json!({ "music": false, "title": "Mix", "artist": "Channel", "playId": 1 }), true, 1000);
+        for t in (1010..=4600).step_by(10) {
+            s.settle_active(t);
+        }
+        assert_eq!((s.video.seconds, s.video.plays, s.video.sessions), (3600, 1, 1));
     }
 
     #[test]
