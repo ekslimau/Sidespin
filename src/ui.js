@@ -72,7 +72,7 @@
   const label = ({ mods, vk }) => [mods & 1 && 'Ctrl', mods & 2 && 'Alt', mods & 4 && 'Shift',
     vk >= 112 && vk <= 135 ? 'F' + (vk - 111) : NAMES[vk] ?? String.fromCharCode(vk)].filter(Boolean).join(' + ');
 
-  let host, dialog, theme, discord, closeToTray, sponsorBlock, note, settings, recording, gear, updateBanner, updateText, updateInfo;
+  let host, dialog, theme, discord, closeToTray, sponsorBlock, smoothFade, note, settings, recording, gear, updateBanner, updateText, updateInfo;
   const boxes = {};
 
   const build = () => {
@@ -112,6 +112,7 @@
     discord = el('input', { type: 'checkbox', id: 'discord', onchange: () => send({ set: { discord: discord.checked } }) });
     closeToTray = el('input', { type: 'checkbox', id: 'close-to-tray', onchange: () => send({ set: { closeToTray: closeToTray.checked } }) });
     sponsorBlock = el('input', { type: 'checkbox', id: 'sponsor-block', onchange: () => send({ set: { sponsorBlock: sponsorBlock.checked } }) });
+    smoothFade = el('input', { type: 'checkbox', id: 'smooth-fade', onchange: () => send({ set: { smoothFade: smoothFade.checked } }) });
     const look = el('select', { className: 'box', id: 'look', onchange: () => {
       localStorage.setItem('ytr-look', look.value);
       useLook(look.value !== 'original');
@@ -139,6 +140,7 @@
       el('div', { className: 'row' }, el('label', { htmlFor: 'discord' }, 'Show what I play on Discord'), discord),
       el('div', { className: 'row' }, el('label', { htmlFor: 'close-to-tray' }, 'Hide to tray on close'), closeToTray),
       el('div', { className: 'row' }, el('label', { htmlFor: 'sponsor-block' }, 'Skip sponsors (SponsorBlock)'), sponsorBlock),
+      el('div', { className: 'row' }, el('label', { htmlFor: 'smooth-fade' }, 'Smooth fade on play and pause'), smoothFade),
       ...shortcuts, note);
     dialog.addEventListener('keydown', capture);
     // YouTube's own keys, such as K for pause, must not react to typing in the panel.
@@ -166,6 +168,7 @@
     discord.checked = settings.discord;
     closeToTray.checked = settings.closeToTray !== false;
     sponsorBlock.checked = !!settings.sponsorBlock;
+    smoothFade.checked = settings.smoothFade !== false;
   };
   // Shortcuts are paused while a new one is recorded, or pressing the old one would run it.
   const record = (name) => {

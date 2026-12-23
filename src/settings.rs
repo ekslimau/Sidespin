@@ -48,6 +48,8 @@ pub struct Settings {
     pub close_to_tray: bool,
     /// Off by default: fetches skip segments by hash prefix from SponsorBlock.
     pub sponsor_block: bool,
+    /// Smoothly fades volume in and out on play and pause.
+    pub smooth_fade: bool,
     pub keys: [Key; 3],
 }
 
@@ -59,6 +61,7 @@ impl Default for Settings {
             discord: false,
             close_to_tray: true,
             sponsor_block: false,
+            smooth_fade: true,
             keys: [ctrl('1'), ctrl('2'), ctrl('D')],
         }
     }
@@ -91,6 +94,9 @@ impl Settings {
         if let Some(on) = v["sponsorBlock"].as_bool() {
             self.sponsor_block = on;
         }
+        if let Some(on) = v["smoothFade"].as_bool() {
+            self.smooth_fade = on;
+        }
         let mut keys = self.keys;
         for (key, name) in keys.iter_mut().zip(ACTIONS) {
             *key = Key::parse(&v["keys"][name]).unwrap_or(*key);
@@ -103,7 +109,7 @@ impl Settings {
     pub fn to_json(&self) -> Value {
         let keys: serde_json::Map<_, _> =
             ACTIONS.iter().zip(self.keys).map(|(n, k)| (n.to_string(), json!({ "mods": k.mods, "vk": k.vk }))).collect();
-        json!({ "theme": self.theme, "discord": self.discord, "closeToTray": self.close_to_tray, "sponsorBlock": self.sponsor_block, "keys": keys })
+        json!({ "theme": self.theme, "discord": self.discord, "closeToTray": self.close_to_tray, "sponsorBlock": self.sponsor_block, "smoothFade": self.smooth_fade, "keys": keys })
     }
 }
 

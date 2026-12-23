@@ -7,28 +7,133 @@
     window.addEventListener('beforeunload', (e) => e.stopImmediatePropagation(), true);
   }
 
-  // YouTube's volume slider is linear, so its lowest steps still sound loud; YouTube Music already curves it.
-  // Match YouTube Music's curve on www.youtube.com while returning the linear value so YouTube's slider stays put.
-  if (location.hostname === 'www.youtube.com') {
-    const desc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume');
-    if (desc?.get && desc?.set) {
-      const linear = new WeakMap();
-      const curve = (x) => (Math.pow(16, x) - 1) / 15;
-      const uncurve = (y) => Math.log(1 + 15 * y) / Math.log(16);
-      Object.defineProperty(HTMLMediaElement.prototype, 'volume', {
-        configurable: true,
-        enumerable: desc.enumerable,
-        get() {
-          return linear.has(this) ? linear.get(this) : uncurve(desc.get.call(this));
-        },
-        set(v) {
-          const x = Math.min(1, Math.max(0, Number(v)));
-          if (!Number.isFinite(x)) return;
-          linear.set(this, x);
-          desc.set.call(this, curve(x));
-        },
-      });
+  // Shared volume wrapper: curves www.youtube.com (matching YouTube Music without double-curving it)
+  // and scales audio smoothly during play/pause fades without disturbing YouTube's own volume slider.
+  const onYouTube = location.hostname === 'www.youtube.com';
+  const volDesc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume');
+  const logicalVol = new WeakMap();
+  const fadeScale = new WeakMap();
+  let internalVol = false;
+  let fadeEnabled = true;
+
+  const curve = (x) => (onYouTube ? (Math.pow(16, x) - 1) / 15 : x);
+  const uncurve = (y) => (onYouTube ? Math.log(1 + 15 * y) / Math.log(16) : y);
+  const getScale = (el) => fadeScale.get(el) ?? 1;
+  const applyNativeVol = (el, x) => {
+    if (!volDesc?.set) return;
+    internalVol = true;
+    try {
+      volDesc.set.call(el, Math.min(1, Math.max(0, curve(x) * getScale(el))));
+    } finally {
+      internalVol = false;
     }
+  };
+  const readLogical = (el) => {
+    if (logicalVol.has(el)) return logicalVol.get(el);
+    if (!volDesc?.get) return 1;
+    const s = getScale(el);
+    const raw = s > 0 ? Math.min(1, volDesc.get.call(el) / s) : 1;
+    return uncurve(raw);
+  };
+
+  if (volDesc?.get && volDesc?.set) {
+    Object.defineProperty(HTMLMediaElement.prototype, 'volume', {
+      configurable: true,
+      enumerable: volDesc.enumerable,
+      get() {
+        return readLogical(this);
+      },
+      set(v) {
+        const x = Math.min(1, Math.max(0, Number(v)));
+        if (!Number.isFinite(x)) return;
+        logicalVol.set(this, x);
+        applyNativeVol(this, x);
+      },
+    });
+  }
+
+  // Smooth fade-in on play and fade-out on pause (timer runs only during the ~200ms transition).
+  const fadeTimers = new WeakMap();
+  const fadingOut = new WeakSet();
+  const nativePlay = HTMLMediaElement.prototype.play;
+  const nativePause = HTMLMediaElement.prototype.pause;
+  const stopFade = (el) => {
+    const id = fadeTimers.get(el);
+    if (id) clearInterval(id);
+    fadeTimers.delete(el);
+    fadingOut.delete(el);
+  };
+  const rampFade = (el, target, ms, done) => {
+    stopFade(el);
+    const startScale = getScale(el);
+    const t0 = performance.now();
+    const id = setInterval(() => {
+      const p = Math.min(1, (performance.now() - t0) / ms);
+      fadeScale.set(el, startScale + (target - startScale) * p);
+      applyNativeVol(el, readLogical(el));
+      if (p >= 1) {
+        clearInterval(id);
+        fadeTimers.delete(el);
+        done?.();
+      }
+    }, 16);
+    fadeTimers.set(el, id);
+  };
+  const isPlayerMedia = (el) => el === document.querySelector('#movie_player video') || el === document.querySelector('#shorts-player video');
+
+  HTMLMediaElement.prototype.play = function (...args) {
+    if (!fadeEnabled || !isPlayerMedia(this) || this.muted || !volDesc?.set) {
+      stopFade(this);
+      fadeScale.set(this, 1);
+      applyNativeVol(this, readLogical(this));
+      return nativePlay.apply(this, args);
+    }
+    const wasPaused = this.paused;
+    const wasFadingOut = fadingOut.has(this);
+    stopFade(this);
+    if (wasPaused) {
+      fadeScale.set(this, 0);
+      applyNativeVol(this, readLogical(this));
+    }
+    const res = nativePlay.apply(this, args);
+    if (wasPaused || wasFadingOut || getScale(this) < 1) {
+      rampFade(this, 1, 220);
+      if (res && typeof res.catch === 'function') {
+        res.catch(() => {
+          stopFade(this);
+          fadeScale.set(this, 1);
+          applyNativeVol(this, readLogical(this));
+        });
+      }
+    }
+    return res;
+  };
+
+  HTMLMediaElement.prototype.pause = function (...args) {
+    if (!fadeEnabled || !isPlayerMedia(this) || this.paused || this.ended || this.muted || this.readyState < 2 || !volDesc?.set) {
+      stopFade(this);
+      fadeScale.set(this, 1);
+      applyNativeVol(this, readLogical(this));
+      return nativePause.apply(this, args);
+    }
+    if (fadingOut.has(this)) return;
+    fadingOut.add(this);
+    rampFade(this, 0, 180, () => {
+      fadingOut.delete(this);
+      nativePause.apply(this, args);
+    });
+  };
+  for (const type of ['ended', 'emptied']) {
+    document.addEventListener(type, (e) => {
+      if (e.target?.tagName !== 'VIDEO') return;
+      stopFade(e.target);
+      fadeScale.set(e.target, 1);
+      applyNativeVol(e.target, readLogical(e.target));
+    }, true);
+  }
+
+  // Fine 1% volume steps and floating percentage readout on www.youtube.com.
+  if (onYouTube) {
 
     const activePlayer = (el) => {
       const p = el?.closest?.('#movie_player, #shorts-player') ?? document.querySelector('#movie_player, #shorts-player');
@@ -132,7 +237,7 @@
 
     const seenVideo = new WeakSet();
     document.addEventListener('volumechange', (e) => {
-      if (e.target?.tagName !== 'VIDEO') return;
+      if (internalVol || e.target?.tagName !== 'VIDEO') return;
       if (!seenVideo.has(e.target)) {
         seenVideo.add(e.target);
         if (!hoverVol) return;
@@ -417,6 +522,11 @@
   window.__ytrOnPageSettings = (fn) => pageSettingsListeners.push(fn);
   window.__ytrPageSettings = (s) => {
     sbEnabled = !!s?.sponsorBlock;
+    fadeEnabled = s?.smoothFade !== false;
+    if (!fadeEnabled) {
+      const v = player();
+      if (v) { stopFade(v); fadeScale.set(v, 1); applyNativeVol(v, readLogical(v)); }
+    }
     if (sbEnabled) requestSponsor();
     else { sbVideo = ''; sbSegments = []; sbToast?.remove(); }
     for (const fn of pageSettingsListeners) fn(s);
