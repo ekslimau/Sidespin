@@ -72,7 +72,7 @@
   const label = ({ mods, vk }) => [mods & 1 && 'Ctrl', mods & 2 && 'Alt', mods & 4 && 'Shift',
     vk >= 112 && vk <= 135 ? 'F' + (vk - 111) : NAMES[vk] ?? String.fromCharCode(vk)].filter(Boolean).join(' + ');
 
-  let host, dialog, theme, discord, closeToTray, sponsorBlock, smoothFade, audioQuality, highOpt, dynamicColor, note, settings, recording, gear, updateBanner, updateText, updateInfo;
+  let host, dialog, theme, discord, closeToTray, sponsorBlock, smoothFade, audioQuality, highOpt, dynamicColor, season, note, settings, recording, gear, updateBanner, updateText, updateInfo;
   const boxes = {};
 
   const build = () => {
@@ -123,6 +123,14 @@
       el('option', { value: 'medium' }, 'Medium (~130 kbps)'),
       highOpt);
     dynamicColor = el('input', { type: 'checkbox', id: 'dynamic-color', onchange: () => send({ set: { dynamicColor: dynamicColor.checked } }) });
+    season = el('select', { className: 'box', id: 'season', onchange: () => {
+      send({ set: { season: season.value } });
+      window.__ytrSetSeason?.(season.value);
+      note.textContent = music && season.value !== 'off' ? 'Seasonal themes decorate YouTube.' : '';
+    } },
+      ...[['auto', 'Auto'], ['christmas', 'Christmas'], ['newyear', 'New Year'], ['winter', 'Winter'],
+        ['spring', 'Spring'], ['summer', 'Summer'], ['autumn', 'Autumn'], ['halloween', 'Halloween'], ['off', 'Off']]
+        .map(([val, text]) => el('option', { value: val }, text)));
     const look = el('select', { className: 'box', id: 'look', onchange: () => {
       localStorage.setItem('ytr-look', look.value);
       useLook(look.value !== 'original');
@@ -153,6 +161,7 @@
       el('div', { className: 'row' }, el('label', { htmlFor: 'smooth-fade' }, 'Smooth fade on play and pause'), smoothFade),
       el('div', { className: 'row' }, el('label', { htmlFor: 'audio-quality' }, 'Audio quality'), audioQuality),
       el('div', { className: 'row' }, el('label', { htmlFor: 'dynamic-color' }, 'Match colors to cover art'), dynamicColor),
+      el('div', { className: 'row' }, el('label', { htmlFor: 'season' }, 'Seasonal theme'), season),
       ...shortcuts, note);
     dialog.addEventListener('keydown', capture);
     // YouTube's own keys, such as K for pause, must not react to typing in the panel.
@@ -188,6 +197,7 @@
     const savedQ = settings.audioQuality || 'medium';
     audioQuality.value = !isPremium && savedQ === 'high' ? 'medium' : savedQ;
     dynamicColor.checked = settings.dynamicColor !== false;
+    season.value = settings.season || 'auto';
   };
   // Shortcuts are paused while a new one is recorded, or pressing the old one would run it.
   const record = (name) => {
