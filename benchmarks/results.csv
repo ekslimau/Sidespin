@@ -1,0 +1,17 @@
+page,state,app,run,processes,private_mb,task_manager_mb,gpu_3d_percent,gpu_video_percent
+music,visible,Brave,1,11,643,515,2.3,0.0
+music,minimized,Brave,1,11,585,459,0.0,0.0
+music,visible,brave-rust 0.3.0,1,10,503,358,2.7,0.0
+music,minimized,brave-rust 0.3.0,1,10,443,325,0.0,0.0
+music,visible,YouTube Player,1,9,402,280,1.9,1.8
+music,minimized,YouTube Player,1,9,367,232,0.0,0.0
+music,visible,YouTube Player,2,9,403,280,2.0,3.0
+music,minimized,YouTube Player,2,9,364,235,0.0,0.0
+video,visible,Brave,1,10,715,560,5.1,0.0
+video,minimized,Brave,1,10,605,478,0.0,0.0
+video,visible,brave-rust 0.3.0,1,10,624,479,5.8,0.0
+video,minimized,brave-rust 0.3.0,1,10,530,408,0.0,0.0
+video,visible,YouTube Player,1,9,565,422,5.2,4.3
+video,minimized,YouTube Player,1,8,499,312,0.0,0.0
+video,visible,YouTube Player,2,9,560,418,4.9,4.3
+video,minimized,YouTube Player,2,8,497,308,0.0,0.0
