@@ -42,7 +42,7 @@ Click **YouTube** or **Music** in the top bar, or use the shortcuts. Both share 
 The gear button next to the switch opens the settings:
 
 - **Theme:** follow Windows, dark, or light. It changes at once, without stopping the video. YouTube Music only has a dark theme.
-- **Look:** YouTube has a soft gradient background with Christmas decorations in December, and YouTube Music has a Spotify style. Each can be set back to the original while that service is open.
+- **Look:** choose Record Shop (records on wooden shelves, a turntable for songs, a wooden television for videos), Spotify, or Original for each service. YouTube also has Seasonal, a soft gradient background with decorations that follow the time of year.
 - **Discord status:** show the song or video you are playing on your profile, and whether you use YouTube as Guest, Free, or Premium. It is off until you turn it on.
 - **Shortcuts:** click one, then press the new keys.
 
@@ -115,8 +115,10 @@ Sign-in data and cache are stored in `%LOCALAPPDATA%\YouTubeRingan`.
 | [`src/shields.rs`](src/shields.rs) | Turns filter rules into a single page script |
 | [`src/page.js`](src/page.js) | Refuses AV1, prevents the "Leave site?" dialog, reports what is playing |
 | [`src/ui.js`](src/ui.js) | Service switch and settings panel |
-| [`src/spotify.js`](src/spotify.js) | Spotify look for YouTube Music |
-| [`src/youtube.js`](src/youtube.js) | Background and Christmas decorations for YouTube |
+| [`src/spotify.js`](src/spotify.js) | Spotify look, and the layout shared by the YouTube Music looks |
+| [`src/store.js`](src/store.js) | Record Shop look |
+| [`src/youtube.js`](src/youtube.js) | Seasonal look for YouTube |
+| [`src/home.js`](src/home.js) | YouTube Music banner, playlist covers, and the panel with the current song |
 | [`src/settings.rs`](src/settings.rs) | Checks and saves the settings |
 | [`src/presence.rs`](src/presence.rs) | Discord status |
 | [`tools/build-resources.mjs`](tools/build-resources.mjs) | Rebuilds `assets/resources.json`, from Brave Rust |

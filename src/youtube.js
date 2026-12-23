@@ -168,7 +168,11 @@
     const theme = THEMES[key];
     const grad = 'radial-gradient(70% 60% at 100% 100%, var(--ytr-glow), transparent), linear-gradient(var(--ytr-top), var(--ytr-base) 75%)';
     const art = (c) => [...theme.layers(c), grad].join(', ');
+    // Sansita has the warm, slightly swashed letters of printed gift wrap, which suits the paper cut drawings.
     return `
+      ${window.__ytrLookParts.face('Sansita', 700, 'sansita/v12/QldLNTRRphEb_-V7JKWUWX5-ww', 'sansita/v12/QldLNTRRphEb_-V7JKWUWXB-w5Vv')}
+      ytd-watch-metadata h1 yt-formatted-string, #video-title, #title-text, ytd-comments-header-renderer #count, h1 .ytAttributedStringHost, h3[class*="HeadingReset"], h3[class*="HeadingReset"] * { font-family: Sansita, Roboto, sans-serif !important; font-weight: 700 !important; }
+      ytd-watch-metadata h1 yt-formatted-string { font-size: 25px !important; line-height: 1.2 !important; }
       html { --ytr-base: ${theme.light.base}; --ytr-top: var(--ytr-art-light-top, ${theme.light.top}); --ytr-glow: var(--ytr-art-light-glow, ${theme.light.glow}); background: var(--ytr-base) !important; }
       html[dark] { --ytr-base: ${theme.dark.base}; --ytr-top: var(--ytr-art-tint, ${theme.dark.top}); --ytr-glow: var(--ytr-art-glow, ${theme.dark.glow}); }
       ytr-controls { --accent: var(--ytr-art-accent, #d92b3a); }
@@ -193,5 +197,5 @@
   window.__ytrOnPageSettings?.((s) => {
     if (s?.season) window.__ytrSetSeason(s.season);
   });
-  window.__ytrLook = { label: 'YouTube look', name: 'Seasonal', sheet };
+  window.__ytrLooks.seasonal = { name: 'Seasonal', sheet };
 })();

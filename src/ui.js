@@ -4,12 +4,21 @@
   if (!music && location.hostname !== 'www.youtube.com') return;
   const send = (m) => window.ipc.postMessage(JSON.stringify(m));
 
-  // The look comes from spotify.js or youtube.js. The choice lives in localStorage, not in settings.json,
+  // The looks come from store.js, spotify.js and youtube.js. The choice lives in localStorage, not in settings.json,
   // so it is known before the first paint.
-  const { label: lookLabel, name: lookName, sheet: lookSheet } = window.__ytrLook;
-  const useLook = (on) => { lookSheet.disabled = !on; };
-  useLook(localStorage.getItem('ytr-look') !== 'original');
-  document.adoptedStyleSheets.push(lookSheet);
+  const looks = window.__ytrLooks;
+  let look = localStorage.getItem('ytr-look');
+  if (look !== 'original' && !looks[look]) look = music ? 'store' : 'seasonal';
+  const useLook = (id) => {
+    look = id;
+    for (const [name, l] of Object.entries(looks)) l.sheet.disabled = name !== id;
+    document.documentElement?.setAttribute('ytr-look', id);
+    window.__ytrHome?.();
+  };
+  useLook(look);
+  // The page's root element does not exist yet at this point.
+  document.addEventListener('DOMContentLoaded', () => document.documentElement.setAttribute('ytr-look', look));
+  document.adoptedStyleSheets.push(...Object.values(looks).map((l) => l.sheet));
 
   const CSS = `
     :host { all: initial; display: inline-flex; align-items: center; gap: 4px; margin: 0 8px; flex: none;
@@ -247,11 +256,13 @@
       renderCustomBg();
     }, onchange: () => send({ set: { bgDim: Number(bgDim.value) } }) });
     statsEnabled = el('input', { type: 'checkbox', id: 'stats-enabled', onchange: () => send({ set: { statsEnabled: statsEnabled.checked } }) });
-    const look = el('select', { className: 'box', id: 'look', onchange: () => {
-      localStorage.setItem('ytr-look', look.value);
-      useLook(look.value !== 'original');
-    } }, el('option', { value: 'styled' }, lookName), el('option', { value: 'original' }, 'Original'));
-    look.value = lookSheet.disabled ? 'original' : 'styled';
+    const lookBox = el('select', { className: 'box', id: 'look', onchange: () => {
+      localStorage.setItem('ytr-look', lookBox.value);
+      useLook(lookBox.value);
+      if (settings) receive(settings);
+      note.textContent = looks[look]?.dark && settings?.theme === 'light' ? 'This look is always dark.' : '';
+    } }, ...Object.entries(looks).map(([id, l]) => el('option', { value: id }, l.name)), el('option', { value: 'original' }, 'Original'));
+    lookBox.value = look;
     note = el('p', { role: 'status' });
     const shortcuts = Object.entries(ACTIONS).map(([name, text]) => {
       boxes[name] = el('button', { type: 'button', className: 'box', onclick: () => record(name) });
@@ -270,7 +281,7 @@
       el('header', {}, el('h2', {}, 'Settings'), el('button', { type: 'button', className: 'box', onclick: () => dialog.close() }, 'Close')),
       updateBanner,
       el('div', { className: 'row' }, el('label', { htmlFor: 'theme' }, 'Theme'), theme),
-      el('div', { className: 'row' }, el('label', { htmlFor: 'look' }, lookLabel), look),
+      el('div', { className: 'row' }, el('label', { htmlFor: 'look' }, music ? 'YouTube Music look' : 'YouTube look'), lookBox),
       el('div', { className: 'row' }, el('label', { htmlFor: 'discord' }, 'Show what I play on Discord'), discord),
       el('div', { className: 'row' }, el('label', { htmlFor: 'close-to-tray' }, 'Hide to tray on close'), closeToTray),
       el('div', { className: 'row' }, el('label', { htmlFor: 'sponsor-block' }, 'Skip sponsors (SponsorBlock)'), sponsorBlock),
@@ -396,14 +407,15 @@
     }
   };
   scheme.addEventListener('change', () => {
-    if (!music) document.startViewTransition(() => paint(scheme.matches));
+    if (!music && !looks[look]?.dark) document.startViewTransition(() => paint(scheme.matches));
   });
   const receive = (s) => {
     settings = s;
     // An appearance chosen in YouTube's own menu would win over this setting.
     const dark = document.documentElement.hasAttribute('dark');
     loadedDark ??= dark;
-    if (!music && s.theme !== 'system' && dark !== (s.theme === 'dark')) paint(!dark);
+    const wanted = looks[look]?.dark || (s.theme === 'system' ? null : s.theme === 'dark');
+    if (!music && wanted !== null && dark !== wanted) paint(!dark);
     if (dialog) show();
   };
   const renderUpdate = () => {

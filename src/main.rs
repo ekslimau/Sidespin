@@ -50,7 +50,7 @@ pub enum UserEvent {
     ToggleDiscord,
     Page(String),
     Update(update::Release),
-    Sponsor { video_id: String, segments: Vec<[f64; 2]> },
+    Sponsor { video_id: String, segments: Option<Vec<sponsor::Segment>> },
     TrayShow,
     TrayPlayPause,
     TrayQuit,
@@ -237,7 +237,9 @@ fn main() {
         .with_additional_browser_args(BROWSER_ARGS)
         .with_initialization_script_for_main_only(include_str!("page.js"), true)
         .with_initialization_script_for_main_only(include_str!("spotify.js"), true)
+        .with_initialization_script_for_main_only(include_str!("store.js"), true)
         .with_initialization_script_for_main_only(include_str!("youtube.js"), true)
+        .with_initialization_script_for_main_only(include_str!("home.js"), true)
         .with_initialization_script_for_main_only(include_str!("ui.js"), true)
         .with_initialization_script_for_main_only(shields::page_script(), true)
         .with_document_title_changed_handler(move |t| {
@@ -352,6 +354,9 @@ fn main() {
                     if settings.borrow().sponsor_block {
                         sponsor::lookup_async(vid.to_string(), event_loop_proxy.clone());
                     }
+                }
+                if m.get("tick").is_some() {
+                    stats.settle_active(stats::now_unix());
                 }
                 if let Some(resume) = m.get("resume") {
                     save_resume(resume);
