@@ -33,6 +33,8 @@
     .btn-primary { height: 32px; padding: 0 12px; border-radius: 8px; background: var(--on); color: var(--onfg); font-weight: 600; }
     .btn-secondary { height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); }
     .btn-secondary:hover { background: var(--soft); }
+    .inline { display: inline-flex; align-items: center; gap: 8px; }
+    input[type=range] { width: 120px; height: auto; }
     @media (max-width: 1000px) { .switch span { display: none; } .switch button { padding: 0 9px; } }
     @media (max-width: 700px) { :host { position: fixed; right: 16px; top: calc(100vh - 136px); z-index: 3000; margin: 0; padding: 4px; border-radius: 24px; background: var(--bg); box-shadow: 0 0 0 1px var(--line); } }
     dialog { width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); color: var(--fg); }
@@ -72,8 +74,70 @@
   const label = ({ mods, vk }) => [mods & 1 && 'Ctrl', mods & 2 && 'Alt', mods & 4 && 'Shift',
     vk >= 112 && vk <= 135 ? 'F' + (vk - 111) : NAMES[vk] ?? String.fromCharCode(vk)].filter(Boolean).join(' + ');
 
-  let host, dialog, theme, discord, closeToTray, sponsorBlock, smoothFade, audioQuality, highOpt, dynamicColor, season, note, settings, recording, gear, updateBanner, updateText, updateInfo;
+  let host, dialog, theme, discord, closeToTray, sponsorBlock, smoothFade, audioQuality, highOpt, dynamicColor, season, bgDim, bgClear, note, settings, recording, gear, updateBanner, updateText, updateInfo, customBgData;
   const boxes = {};
+  const bgSheet = new CSSStyleSheet();
+  document.adoptedStyleSheets.push(bgSheet);
+  const BG_RE = /^data:image\/(?:webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/;
+  const renderCustomBg = () => {
+    const valid = typeof customBgData === 'string' && BG_RE.test(customBgData);
+    if (bgClear) bgClear.hidden = !valid;
+    document.documentElement.toggleAttribute('data-ytr-bg', valid);
+    if (!valid) {
+      bgSheet.replaceSync('');
+      return;
+    }
+    const dim = ((settings?.bgDim ?? 72) / 100).toFixed(2);
+    const lightDim = Math.min(0.92, (settings?.bgDim ?? 72) / 100 + 0.1).toFixed(2);
+    bgSheet.replaceSync(`
+      html[data-ytr-bg] body::before {
+        content: "" !important; position: fixed !important; inset: 0 !important; z-index: -1 !important; pointer-events: none !important;
+        background: linear-gradient(rgba(14, 14, 16, ${dim}), rgba(14, 14, 16, ${dim})), url("${customBgData}") center / cover no-repeat !important;
+      }
+      html[data-ytr-bg][light] body::before {
+        background: linear-gradient(rgba(250, 250, 252, ${lightDim}), rgba(250, 250, 252, ${lightDim})), url("${customBgData}") center / cover no-repeat !important;
+      }
+      html[data-ytr-bg] body, html[data-ytr-bg] ytd-app, html[data-ytr-bg] ytmusic-app, html[data-ytr-bg] ytmusic-app-layout {
+        background: transparent !important;
+      }
+      html[data-ytr-bg] ytmusic-browse-response .background-gradient {
+        background: linear-gradient(rgba(18, 18, 18, 0.35), rgba(18, 18, 18, 0.72) 360px) !important;
+      }
+      html[data-ytr-bg] #guide-content.ytmusic-app { background: rgba(18, 18, 18, 0.78) !important; }
+      html[data-ytr-bg] ytmusic-player-page { background: rgba(14, 14, 16, 0.72) !important; }
+      html[data-ytr-bg] #masthead #background.ytd-masthead, html[data-ytr-bg] #frosted-glass.ytd-app {
+        background: rgba(15, 15, 15, 0.78) !important;
+      }
+      html[data-ytr-bg][light] #masthead #background.ytd-masthead, html[data-ytr-bg][light] #frosted-glass.ytd-app {
+        background: rgba(255, 255, 255, 0.84) !important;
+      }
+    `);
+  };
+  const encodeBgFile = (file) => {
+    if (!file || !file.type.startsWith('image/')) return;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, 1920 / img.width, 1080 / img.height);
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * scale));
+      c.height = Math.max(1, Math.round(img.height * scale));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      let dataUrl = c.toDataURL('image/webp', 0.82);
+      if (!dataUrl.startsWith('data:image/webp')) dataUrl = c.toDataURL('image/jpeg', 0.84);
+      if (dataUrl.length > 1900000) dataUrl = c.toDataURL('image/jpeg', 0.65);
+      customBgData = dataUrl;
+      renderCustomBg();
+      send({ customBg: dataUrl });
+      note.textContent = 'Custom background updated.';
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      note.textContent = 'Could not read that image file.';
+    };
+    img.src = url;
+  };
 
   const build = () => {
     host = el('ytr-controls');
@@ -131,6 +195,23 @@
       ...[['auto', 'Auto'], ['christmas', 'Christmas'], ['newyear', 'New Year'], ['winter', 'Winter'],
         ['spring', 'Spring'], ['summer', 'Summer'], ['autumn', 'Autumn'], ['halloween', 'Halloween'], ['off', 'Off']]
         .map(([val, text]) => el('option', { value: val }, text)));
+    const bgFile = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true, onchange: () => {
+      if (bgFile.files?.[0]) encodeBgFile(bgFile.files[0]);
+      bgFile.value = '';
+    } });
+    bgClear = el('button', { type: 'button', className: 'btn-secondary', hidden: true, onclick: () => {
+      customBgData = null;
+      renderCustomBg();
+      send({ customBg: null });
+      note.textContent = 'Custom background removed.';
+    } }, 'Clear');
+    const bgControls = el('div', { className: 'inline' },
+      el('button', { type: 'button', className: 'btn-secondary', onclick: () => bgFile.click() }, 'Choose image'),
+      bgClear, bgFile);
+    bgDim = el('input', { type: 'range', id: 'bg-dim', min: '40', max: '90', step: '2', value: '72', oninput: () => {
+      if (settings) settings.bgDim = Number(bgDim.value);
+      renderCustomBg();
+    }, onchange: () => send({ set: { bgDim: Number(bgDim.value) } }) });
     const look = el('select', { className: 'box', id: 'look', onchange: () => {
       localStorage.setItem('ytr-look', look.value);
       useLook(look.value !== 'original');
@@ -162,6 +243,8 @@
       el('div', { className: 'row' }, el('label', { htmlFor: 'audio-quality' }, 'Audio quality'), audioQuality),
       el('div', { className: 'row' }, el('label', { htmlFor: 'dynamic-color' }, 'Match colors to cover art'), dynamicColor),
       el('div', { className: 'row' }, el('label', { htmlFor: 'season' }, 'Seasonal theme'), season),
+      el('div', { className: 'row' }, el('span', {}, 'Custom background'), bgControls),
+      el('div', { className: 'row' }, el('label', { htmlFor: 'bg-dim' }, 'Background overlay'), bgDim),
       ...shortcuts, note);
     dialog.addEventListener('keydown', capture);
     // YouTube's own keys, such as K for pause, must not react to typing in the panel.
@@ -198,6 +281,8 @@
     audioQuality.value = !isPremium && savedQ === 'high' ? 'medium' : savedQ;
     dynamicColor.checked = settings.dynamicColor !== false;
     season.value = settings.season || 'auto';
+    bgDim.value = String(settings.bgDim ?? 72);
+    renderCustomBg();
   };
   // Shortcuts are paused while a new one is recorded, or pressing the old one would run it.
   const record = (name) => {
@@ -269,6 +354,10 @@
   window.__ytrUpdate = (info) => {
     updateInfo = info;
     renderUpdate();
+  };
+  window.__ytrCustomBg = (dataUrl) => {
+    customBgData = dataUrl || null;
+    renderCustomBg();
   };
   window.__ytrSettings = receive;
 

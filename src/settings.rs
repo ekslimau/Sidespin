@@ -56,6 +56,8 @@ pub struct Settings {
     pub dynamic_color: bool,
     /// Seasonal theme: "auto", "off", or a specific season/holiday.
     pub season: String,
+    /// Readability overlay opacity (40..=90%) over a custom background image.
+    pub bg_dim: u8,
     pub keys: [Key; 3],
 }
 
@@ -71,6 +73,7 @@ impl Default for Settings {
             audio_quality: "medium".into(),
             dynamic_color: true,
             season: "auto".into(),
+            bg_dim: 72,
             keys: [ctrl('1'), ctrl('2'), ctrl('D')],
         }
     }
@@ -115,6 +118,9 @@ impl Settings {
         if let Some(s @ ("auto" | "off" | "christmas" | "newyear" | "winter" | "spring" | "summer" | "autumn" | "halloween")) = v["season"].as_str() {
             self.season = s.into();
         }
+        if let Some(dim) = v["bgDim"].as_u64().filter(|d| (40..=90).contains(d)) {
+            self.bg_dim = dim as u8;
+        }
         let mut keys = self.keys;
         for (key, name) in keys.iter_mut().zip(ACTIONS) {
             *key = Key::parse(&v["keys"][name]).unwrap_or(*key);
@@ -127,7 +133,7 @@ impl Settings {
     pub fn to_json(&self) -> Value {
         let keys: serde_json::Map<_, _> =
             ACTIONS.iter().zip(self.keys).map(|(n, k)| (n.to_string(), json!({ "mods": k.mods, "vk": k.vk }))).collect();
-        json!({ "theme": self.theme, "discord": self.discord, "closeToTray": self.close_to_tray, "sponsorBlock": self.sponsor_block, "smoothFade": self.smooth_fade, "audioQuality": self.audio_quality, "dynamicColor": self.dynamic_color, "season": self.season, "keys": keys })
+        json!({ "theme": self.theme, "discord": self.discord, "closeToTray": self.close_to_tray, "sponsorBlock": self.sponsor_block, "smoothFade": self.smooth_fade, "audioQuality": self.audio_quality, "dynamicColor": self.dynamic_color, "season": self.season, "bgDim": self.bg_dim, "keys": keys })
     }
 }
 

@@ -75,6 +75,35 @@ fn resume_path() -> PathBuf {
     data_dir().join("last-playback.json")
 }
 
+fn custom_bg_path() -> PathBuf {
+    data_dir().join("custom-bg.txt")
+}
+
+fn valid_bg_data_url(s: &str) -> bool {
+    const MAX_LEN: usize = 2 * 1024 * 1024;
+    if s.len() > MAX_LEN {
+        return false;
+    }
+    let Some(rest) = s
+        .strip_prefix("data:image/webp;base64,")
+        .or_else(|| s.strip_prefix("data:image/jpeg;base64,"))
+        .or_else(|| s.strip_prefix("data:image/png;base64,"))
+    else {
+        return false;
+    };
+    !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+}
+
+fn load_custom_bg() -> Option<String> {
+    let data = std::fs::read_to_string(custom_bg_path()).ok()?;
+    valid_bg_data_url(&data).then_some(data)
+}
+
+fn send_custom_bg(webview: &WebView, bg: Option<&str>) {
+    let arg = bg.and_then(|s| serde_json::to_string(s).ok()).unwrap_or_else(|| "null".into());
+    let _ = webview.evaluate_script(&format!("window.__ytrCustomBg?.({arg})"));
+}
+
 /// Validates and builds the startup URL from saved playback state, falling back to `last_site()`.
 fn startup_url() -> String {
     if let Some(v) = std::fs::read_to_string(resume_path()).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
@@ -312,11 +341,23 @@ fn main() {
                 if let Some(resume) = m.get("resume") {
                     save_resume(resume);
                 }
+                if let Some(bg_val) = m.get("customBg") {
+                    if let Some(data_url) = bg_val.as_str().filter(|s| valid_bg_data_url(s)) {
+                        let _ = std::fs::write(custom_bg_path(), data_url);
+                        send_custom_bg(&webview, Some(data_url));
+                    } else if bg_val.is_null() {
+                        let _ = std::fs::remove_file(custom_bg_path());
+                        send_custom_bg(&webview, None);
+                    }
+                }
                 if let Some(url) = m["openUpdate"].as_str().filter(|u| update::is_valid_release_url(u)) {
                     player::open_external(url);
                 }
                 if m.get("settings").is_some() || m.get("set").is_some() {
                     change(&settings, &m["set"], &window, &webview, &mut discord);
+                    if m.get("settings").is_some() {
+                        send_custom_bg(&webview, load_custom_bg().as_deref());
+                    }
                     if let Some(info) = &latest_update {
                         let _ = webview.evaluate_script(&format!("window.__ytrUpdate?.({info})"));
                     }
@@ -394,5 +435,14 @@ mod tests {
         );
         assert!(build_resume_url("https://evil.example/watch?v=abc", 10).is_none());
         assert!(build_resume_url("https://www.youtube.com/watch", 10).is_none());
+    }
+
+    #[test]
+    fn custom_bg_accepts_only_clean_base64_images() {
+        assert!(valid_bg_data_url("data:image/webp;base64,UklGRh4AAABXRUJQ"));
+        assert!(valid_bg_data_url("data:image/png;base64,iVBORw0KGgo="));
+        assert!(!valid_bg_data_url("data:image/svg+xml;base64,PHN2Zz4="));
+        assert!(!valid_bg_data_url("data:image/png;base64,abc);background:red"));
+        assert!(!valid_bg_data_url("https://example.com/a.jpg"));
     }
 }
