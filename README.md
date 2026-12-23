@@ -33,19 +33,37 @@ The frame counts come from YouTube Music, visible and then minimized. Covering w
 </tr>
 </table>
 
-Both share the same page, so they never use memory at the same time.
+Click **YouTube** or **Music** in the top bar, or use the shortcuts. Both share the same page, so they never use memory at the same time.
+
+## Settings
+
+<img src="docs/settings.png" alt="Settings panel with the theme, the Discord status, and three shortcuts" width="820" height="549">
+
+The gear button next to the switch opens the settings:
+
+- **Theme:** follow Windows, dark, or light. YouTube Music only has a dark theme.
+- **Discord status:** show the song or video you are playing on your profile, and whether you use YouTube as Guest, Free, or Premium. It is off until you turn it on.
+- **Shortcuts:** click one, then press the new keys.
+
+| Default shortcut | Action |
+|---|---|
+| <kbd>Ctrl</kbd> + <kbd>1</kbd> | Open YouTube |
+| <kbd>Ctrl</kbd> + <kbd>2</kbd> | Open YouTube Music |
+| <kbd>Ctrl</kbd> + <kbd>D</kbd> | Discord status on or off |
+
+The Discord status uses the local connection that Discord opens for games, so it also reaches other clients that offer the same connection, such as [Serein](https://github.com/ViceVerse-cz/Serein). It sends an update only when playback changes.
 
 ## Performance
 
 <img src="docs/performance.svg" alt="Memory chart in MB for Brave, original Brave Rust, and YouTube Player. Music, minimized: 356, 338, 238. Music, visible: 405, 399, 291. Video, minimized: 482, 442, 321. Video, visible: 600, 501, 439." width="880" height="602">
 
-Measured on 23 December 2026 on a Ryzen 5 5600G with 16 GB of RAM, integrated graphics, and Windows 11. Every app played the same song and the same video, signed out, in a separate test profile. YouTube Player figures and the Brave music figures are averages of two runs, the others are single runs.
+Version 0.1.0, measured on 23 December 2026 on a Ryzen 5 5600G with 16 GB of RAM, integrated graphics, and Windows 11. Every app played the same song and the same video, signed out, in a separate test profile. YouTube Player figures and the Brave music figures are averages of two runs, the others are single runs.
 
 The raw data is in [`benchmarks/results.csv`](benchmarks/results.csv), and [`benchmarks/`](benchmarks/README.md) explains how to repeat the test.
 
 ## What changed from Brave Rust
 
-This project started as [brave-rust](https://github.com/normal88/brave-rust) by [normal88](https://github.com/normal88), a Brave-style browser written in Rust. We turned the full browser into a dedicated player, and `src/` went from 9,770 lines to 535.
+This project started as [brave-rust](https://github.com/normal88/brave-rust) by [normal88](https://github.com/normal88), a Brave-style browser written in Rust. We turned the full browser into a dedicated player, and `src/` went from 9,770 lines to 1,148.
 
 ```mermaid
 flowchart LR
@@ -60,7 +78,7 @@ flowchart LR
 |---|---|---|
 | **Pages** | One web page per tab, plus one for the toolbar | A single page |
 | **Interface** | Custom tabs, address bar, and panels | A standard Windows window |
-| **Browser features** | Bookmarks, history, downloads, settings, Brave import | Removed |
+| **Browser features** | Bookmarks, history, downloads, Brave import | Removed |
 | **Ad blocker** | 31 filter lists, engine kept in memory | 7 lists, YouTube rules only, engine released once the rules are built |
 | **Network checks** | Every request goes through the app | Only 6 ad and tracker hosts |
 | **When hidden** | No special handling | Stops drawing, drops video to 144p, lowers memory use |
@@ -94,7 +112,10 @@ Sign-in data and cache are stored in `%LOCALAPPDATA%\YouTubeRingan`.
 | [`src/main.rs`](src/main.rs) | Window, event loop, and saver mode |
 | [`src/player.rs`](src/player.rs) | Shortcuts, link rules, ad host blocking, fullscreen game detection |
 | [`src/shields.rs`](src/shields.rs) | Turns filter rules into a single page script |
-| [`src/page.js`](src/page.js) | Refuses AV1 and prevents the "Leave site?" dialog |
+| [`src/page.js`](src/page.js) | Refuses AV1, prevents the "Leave site?" dialog, reports what is playing |
+| [`src/ui.js`](src/ui.js) | Service switch and settings panel |
+| [`src/settings.rs`](src/settings.rs) | Checks and saves the settings |
+| [`src/presence.rs`](src/presence.rs) | Discord status |
 | [`tools/build-resources.mjs`](tools/build-resources.mjs) | Rebuilds `assets/resources.json`, from Brave Rust |
 | [`installer/`](installer/youtube-player.iss) | Windows installer script |
 | [`benchmarks/`](benchmarks/README.md) | Performance script and results |
