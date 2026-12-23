@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 (23 December 2026)
+
+### Added
+- Buttons in the top bar to switch between YouTube and YouTube Music.
+- Settings panel for the theme, the shortcuts, and the Discord status.
+- Optional Discord status for the current song or video, with the account type (Guest, Free, or Premium). Off by default.
+
 ## 0.1.0 (23 December 2026)
 
 First version, modified from [brave-rust 0.3.0](https://github.com/normal88/brave-rust).
