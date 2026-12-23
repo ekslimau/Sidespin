@@ -1,0 +1,159 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+//! A YouTube / YouTube Music player: one native window, one WebView2 page.
+//! Ctrl+1 opens YouTube, Ctrl+2 opens YouTube Music in the same page.
+
+mod player;
+mod shields;
+
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+use tao::dpi::LogicalSize;
+use tao::event::{Event, StartCause, WindowEvent};
+use tao::event_loop::{ControlFlow, EventLoopBuilder};
+use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows, WindowExtWindows};
+use tao::window::{Fullscreen, Icon, WindowBuilder};
+use windows::Win32::Foundation::HWND;
+use wry::{MemoryUsageLevel, NewWindowResponse, WebContext, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
+
+const APP_NAME: &str = "YouTube Player";
+const WINDOW_CLASS: &str = "YouTubeRinganWindow";
+const YOUTUBE: &str = "https://www.youtube.com/";
+const MUSIC: &str = "https://music.youtube.com/";
+
+/// How often to check whether a fullscreen game covers the window.
+const COVER_POLL: Duration = Duration::from_secs(2);
+
+/// One merged --disable-features: a second one would override the first.
+/// The first three are wry's defaults; the spare renderer is an idle process this app never needs.
+/// V8 then trades a little script speed for a smaller heap (about 100 MB less on a video page).
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,SpareRendererForSitePerProcess \
+--js-flags=--optimize-for-size";
+
+/// A hidden video is still decoded, so it drops to 144p until the window is visible again.
+/// YouTube saves the choice, so the saved value is put back in case the app closes while hidden.
+const HIDDEN_JS: &str = "(()=>{const p=document.getElementById('movie_player');\
+if(p?.setPlaybackQualityRange){window.__ytrQuality=p.getPreferredQuality?.()||'auto';\
+const k='yt-player-quality',saved=localStorage.getItem(k);p.setPlaybackQualityRange('tiny','tiny');\
+if(saved===null)localStorage.removeItem(k);else localStorage.setItem(k,saved);}})()";
+const VISIBLE_JS: &str = "(()=>{const q=window.__ytrQuality;if(!q)return;delete window.__ytrQuality;\
+document.getElementById('movie_player')?.setPlaybackQualityRange?.(q,q);})()";
+
+pub enum UserEvent {
+    Open(&'static str),
+    Navigate(String),
+    Title(String),
+    FullScreen(bool),
+}
+
+pub fn data_dir() -> PathBuf {
+    let dir = std::env::var_os("YTRINGAN_DATA").map(PathBuf::from).unwrap_or_else(|| {
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("YouTubeRingan")
+    });
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+/// The site that was open last time; YouTube Music on the first run.
+fn last_site() -> &'static str {
+    match std::fs::read_to_string(data_dir().join("last-site")) {
+        Ok(s) if s == YOUTUBE => YOUTUBE,
+        _ => MUSIC,
+    }
+}
+
+fn main() {
+    if player::focus_running_instance(WINDOW_CLASS) {
+        return;
+    }
+
+    let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
+    let window = WindowBuilder::new()
+        .with_title(APP_NAME)
+        .with_window_classname(WINDOW_CLASS)
+        .with_inner_size(LogicalSize::new(1180.0, 760.0))
+        .with_min_inner_size(LogicalSize::new(480.0, 360.0))
+        .with_window_icon(Icon::from_resource(1, None).ok())
+        .build(&event_loop)
+        .expect("failed to create window");
+    let hwnd = HWND(window.hwnd() as *mut _);
+
+    let (p_title, p_new) = (event_loop.create_proxy(), event_loop.create_proxy());
+    let mut context = WebContext::new(Some(data_dir().join("profile")));
+    let webview = WebViewBuilder::new_with_web_context(&mut context)
+        .with_background_color((15, 15, 15, 255))
+        .with_devtools(cfg!(debug_assertions))
+        .with_additional_browser_args(BROWSER_ARGS)
+        .with_initialization_script_for_main_only(include_str!("page.js"), true)
+        .with_initialization_script_for_main_only(shields::page_script(), true)
+        .with_document_title_changed_handler(move |t| {
+            let _ = p_title.send_event(UserEvent::Title(t));
+        })
+        .with_navigation_handler(|url| {
+            let inside = player::belongs_in_app(&url);
+            if !inside {
+                player::open_external(&url);
+            }
+            inside
+        })
+        .with_new_window_req_handler(move |url, _| {
+            if player::belongs_in_app(&url) {
+                let _ = p_new.send_event(UserEvent::Navigate(url));
+            } else {
+                player::open_external(&url);
+            }
+            NewWindowResponse::Deny
+        })
+        .build(&window)
+        .expect("failed to start WebView2");
+    if let Err(e) = player::attach(&webview.webview(), &webview.controller(), &webview.environment(), event_loop.create_proxy()) {
+        eprintln!("could not attach WebView2 handlers: {e}");
+    }
+    // Loaded only now, so the ad-host filter is in place before the first request.
+    let _ = webview.load_url(last_site());
+
+    let mut hidden = false;
+    let mut covered_polls = 0;
+    let mut next_poll = Instant::now() + COVER_POLL;
+
+    event_loop.run(move |event, _, control_flow| {
+        let check = matches!(event, Event::NewEvents(StartCause::ResumeTimeReached { .. }));
+        match event {
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
+                *control_flow = ControlFlow::Exit;
+                return;
+            }
+            // Check right after this event, not inside it: WebView2 rejects calls made while Windows
+            // is delivering a message sent by another process.
+            Event::WindowEvent { event: WindowEvent::Focused(_) | WindowEvent::Resized(_), .. } => next_poll = Instant::now(),
+            Event::UserEvent(UserEvent::Open(url)) => {
+                let _ = std::fs::write(data_dir().join("last-site"), url);
+                let _ = webview.load_url(url);
+            }
+            Event::UserEvent(UserEvent::Navigate(url)) => {
+                let _ = webview.load_url(&url);
+            }
+            Event::UserEvent(UserEvent::Title(t)) => {
+                window.set_title(&if t.is_empty() { APP_NAME.to_string() } else { format!("{t} - {APP_NAME}") });
+            }
+            Event::UserEvent(UserEvent::FullScreen(on)) => {
+                window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
+            }
+            _ => {}
+        }
+
+        if check {
+            // Two polls in a row, so a fullscreen flash does not blank the page.
+            covered_polls = if player::covered_by_fullscreen(hwnd) { covered_polls + 1 } else { 0 };
+            let hide = window.is_minimized() || covered_polls >= 2;
+            // An invisible page is not drawn, but its audio keeps playing. A failure is retried on the next poll.
+            if hide != hidden && webview.set_visible(!hide).is_ok() {
+                hidden = hide;
+                let _ = webview.evaluate_script(if hide { HIDDEN_JS } else { VISIBLE_JS });
+                let _ = webview.set_memory_usage_level(if hide { MemoryUsageLevel::Low } else { MemoryUsageLevel::Normal });
+            }
+            next_poll = Instant::now() + COVER_POLL;
+        }
+        *control_flow = ControlFlow::WaitUntil(next_poll);
+    });
+}
