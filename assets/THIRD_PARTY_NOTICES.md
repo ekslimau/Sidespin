@@ -23,3 +23,7 @@ uBlock Origin filters (GPL-3.0), EasyList (GPL-3.0 / CC BY-SA 3.0) and Brave adb
 - [adblock-rust](https://github.com/brave/adblock-rust) — MPL-2.0
 - [wry](https://github.com/tauri-apps/wry), [tao](https://github.com/tauri-apps/tao) — Apache-2.0 / MIT
 - [webview2-com](https://github.com/wravery/webview2-rs) — MIT
+
+## External APIs
+
+- [SponsorBlock](https://sponsor.ajay.app/) — segment data and API licensed under **CC BY-NC-SA 4.0** (non-commercial, attribution required). Used only when "Skip sponsors" is enabled in Settings.

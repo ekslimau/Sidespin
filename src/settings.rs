@@ -46,6 +46,8 @@ pub struct Settings {
     pub discord: bool,
     /// Closing the window hides it to the system tray while playback continues.
     pub close_to_tray: bool,
+    /// Off by default: fetches skip segments by hash prefix from SponsorBlock.
+    pub sponsor_block: bool,
     pub keys: [Key; 3],
 }
 
@@ -56,6 +58,7 @@ impl Default for Settings {
             theme: "system".into(),
             discord: false,
             close_to_tray: true,
+            sponsor_block: false,
             keys: [ctrl('1'), ctrl('2'), ctrl('D')],
         }
     }
@@ -85,6 +88,9 @@ impl Settings {
         if let Some(on) = v["closeToTray"].as_bool() {
             self.close_to_tray = on;
         }
+        if let Some(on) = v["sponsorBlock"].as_bool() {
+            self.sponsor_block = on;
+        }
         let mut keys = self.keys;
         for (key, name) in keys.iter_mut().zip(ACTIONS) {
             *key = Key::parse(&v["keys"][name]).unwrap_or(*key);
@@ -97,7 +103,7 @@ impl Settings {
     pub fn to_json(&self) -> Value {
         let keys: serde_json::Map<_, _> =
             ACTIONS.iter().zip(self.keys).map(|(n, k)| (n.to_string(), json!({ "mods": k.mods, "vk": k.vk }))).collect();
-        json!({ "theme": self.theme, "discord": self.discord, "closeToTray": self.close_to_tray, "keys": keys })
+        json!({ "theme": self.theme, "discord": self.discord, "closeToTray": self.close_to_tray, "sponsorBlock": self.sponsor_block, "keys": keys })
     }
 }
 

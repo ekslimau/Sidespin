@@ -8,6 +8,7 @@ mod player;
 mod presence;
 mod settings;
 mod shields;
+mod sponsor;
 mod tray;
 mod update;
 
@@ -48,6 +49,7 @@ pub enum UserEvent {
     ToggleDiscord,
     Page(String),
     Update(update::Release),
+    Sponsor { video_id: String, segments: Vec<[f64; 2]> },
     TrayShow,
     TrayPlayPause,
     TrayQuit,
@@ -162,7 +164,8 @@ fn change(
         *discord = s.discord.then(presence::start);
         let _ = webview.evaluate_script("window.__ytrReport?.()");
     }
-    let _ = webview.evaluate_script(&format!("window.__ytrSettings?.({})", s.to_json()));
+    let payload = s.to_json();
+    let _ = webview.evaluate_script(&format!("window.__ytrSettings?.({payload});window.__ytrPageSettings?.({payload})"));
 }
 
 fn main() {
@@ -191,7 +194,12 @@ fn main() {
         .expect("failed to create window");
     let hwnd = HWND(window.hwnd() as *mut _);
 
-    let (p_title, p_new, p_page) = (event_loop.create_proxy(), event_loop.create_proxy(), event_loop.create_proxy());
+    let (p_title, p_new, p_page, event_loop_proxy) = (
+        event_loop.create_proxy(),
+        event_loop.create_proxy(),
+        event_loop.create_proxy(),
+        event_loop.create_proxy(),
+    );
     let mut context = WebContext::new(Some(data_dir().join("profile")));
     let webview = WebViewBuilder::new_with_web_context(&mut context)
         .with_background_color((15, 15, 15, 255))
@@ -296,6 +304,11 @@ fn main() {
                     Some("music") => open(MUSIC, &webview),
                     _ => {}
                 }
+                if let Some(vid) = m["sponsor"].as_str() {
+                    if settings.borrow().sponsor_block {
+                        sponsor::lookup_async(vid.to_string(), event_loop_proxy.clone());
+                    }
+                }
                 if let Some(resume) = m.get("resume") {
                     save_resume(resume);
                 }
@@ -313,6 +326,11 @@ fn main() {
                 let info = json!({ "version": rel.version, "url": rel.url });
                 let _ = webview.evaluate_script(&format!("window.__ytrUpdate?.({info})"));
                 latest_update = Some(info);
+            }
+            Event::UserEvent(UserEvent::Sponsor { video_id, segments }) => {
+                if let (Ok(id_json), Ok(segs_json)) = (serde_json::to_string(&video_id), serde_json::to_string(&segments)) {
+                    let _ = webview.evaluate_script(&format!("window.__ytrSponsor?.({id_json},{segs_json})"));
+                }
             }
             Event::UserEvent(UserEvent::TrayShow) => {
                 in_tray = false;

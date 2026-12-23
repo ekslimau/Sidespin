@@ -330,4 +330,95 @@
     const o = new MutationObserver(() => watchPopups() && o.disconnect());
     o.observe(document.documentElement, { childList: true, subtree: true });
   });
+
+  // SponsorBlock skip client (off by default). Rust fetches segments by 4-char SHA-256 hash prefix.
+  const sbSheet = new CSSStyleSheet();
+  sbSheet.replaceSync(`
+    .ytr-sb-toast {
+      position: absolute; right: 16px; bottom: 68px; z-index: 90; display: inline-flex; align-items: center; gap: 10px;
+      padding: 8px 12px; border-radius: 10px; background: rgba(15, 15, 15, 0.94); color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.24); font: 500 13px/1.2 Roboto, "Segoe UI", sans-serif;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    }
+    .ytr-sb-toast button {
+      cursor: pointer; padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.35);
+      background: #fff; color: #0f0f0f; font: 600 12px Roboto, "Segoe UI", sans-serif;
+    }
+    .ytr-sb-toast button:focus-visible { outline: 2px solid #3ea6ff; outline-offset: 2px; }
+  `);
+  document.adoptedStyleSheets.push(sbSheet);
+
+  let sbEnabled = false, sbVideo = '', sbSegments = [], sbSkipped = new Set(), sbToast, sbToastTimer;
+  const currentVideoId = () => new URLSearchParams(location.search).get('v') || '';
+  const requestSponsor = () => {
+    if (!sbEnabled) return;
+    const id = currentVideoId();
+    if (!id || id === sbVideo) return;
+    sbVideo = id;
+    sbSegments = [];
+    sbSkipped = new Set();
+    window.ipc.postMessage(JSON.stringify({ sponsor: id }));
+  };
+  const showSponsorToast = (startSec) => {
+    const p = document.getElementById('movie_player');
+    if (!p) return;
+    sbToast?.remove();
+    const undo = document.createElement('button');
+    undo.type = 'button';
+    undo.textContent = 'Undo';
+    undo.onclick = () => {
+      const c = document.getElementById('movie_player');
+      const v = player();
+      if (c?.seekTo) c.seekTo(startSec, true);
+      else if (v) v.currentTime = startSec;
+      sbToast?.remove();
+    };
+    const msg = document.createElement('span');
+    msg.textContent = 'Skipped sponsor';
+    sbToast = document.createElement('div');
+    sbToast.className = 'ytr-sb-toast';
+    sbToast.setAttribute('role', 'status');
+    sbToast.append(msg, undo);
+    p.append(sbToast);
+    clearTimeout(sbToastTimer);
+    sbToastTimer = setTimeout(() => sbToast?.remove(), 4500);
+  };
+  window.__ytrSponsor = (id, segments) => {
+    if (id !== currentVideoId()) return;
+    sbVideo = id;
+    sbSegments = Array.isArray(segments) ? segments : [];
+    sbSkipped = new Set();
+  };
+  document.addEventListener('timeupdate', (e) => {
+    if (!sbEnabled || !sbSegments.length || e.target !== player()) return;
+    const id = currentVideoId();
+    if (id !== sbVideo) { requestSponsor(); return; }
+    const v = e.target;
+    const t = v.currentTime;
+    for (let i = 0; i < sbSegments.length; i++) {
+      if (sbSkipped.has(i)) continue;
+      const [start, end] = sbSegments[i];
+      if (t >= start && t < end - 0.5) {
+        sbSkipped.add(i);
+        const c = document.getElementById('movie_player');
+        if (c?.seekTo) c.seekTo(end, true);
+        else v.currentTime = end;
+        showSponsorToast(start);
+        break;
+      }
+    }
+  }, true);
+  for (const type of ['playing', 'loadedmetadata']) {
+    document.addEventListener(type, (e) => e.target === player() && requestSponsor(), true);
+  }
+  window.addEventListener('yt-navigate-finish', requestSponsor);
+
+  const pageSettingsListeners = [];
+  window.__ytrOnPageSettings = (fn) => pageSettingsListeners.push(fn);
+  window.__ytrPageSettings = (s) => {
+    sbEnabled = !!s?.sponsorBlock;
+    if (sbEnabled) requestSponsor();
+    else { sbVideo = ''; sbSegments = []; sbToast?.remove(); }
+    for (const fn of pageSettingsListeners) fn(s);
+  };
 })();
