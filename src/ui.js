@@ -23,7 +23,16 @@
     .switch button:hover, .gear:hover { background: var(--soft); }
     .switch [aria-current=true] { background: var(--on); color: var(--onfg); }
     svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
-    .gear { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; }
+    .gear { position: relative; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; }
+    .gear[data-update]::after { content: ""; position: absolute; top: 6px; right: 6px; width: 9px; height: 9px; border-radius: 50%;
+      background: var(--accent, #d92b3a); box-shadow: 0 0 0 2px var(--bg); }
+    .update { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 12px;
+      border-radius: 12px; background: var(--soft); border: 1px solid var(--accent, #d92b3a); }
+    .update[hidden] { display: none; }
+    .update-actions { display: flex; gap: 8px; flex: none; }
+    .btn-primary { height: 32px; padding: 0 12px; border-radius: 8px; background: var(--on); color: var(--onfg); font-weight: 600; }
+    .btn-secondary { height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); }
+    .btn-secondary:hover { background: var(--soft); }
     @media (max-width: 1000px) { .switch span { display: none; } .switch button { padding: 0 9px; } }
     @media (max-width: 700px) { :host { position: fixed; right: 16px; top: calc(100vh - 136px); z-index: 3000; margin: 0; padding: 4px; border-radius: 24px; background: var(--bg); box-shadow: 0 0 0 1px var(--line); } }
     dialog { width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); color: var(--fg); }
@@ -63,7 +72,7 @@
   const label = ({ mods, vk }) => [mods & 1 && 'Ctrl', mods & 2 && 'Alt', mods & 4 && 'Shift',
     vk >= 112 && vk <= 135 ? 'F' + (vk - 111) : NAMES[vk] ?? String.fromCharCode(vk)].filter(Boolean).join(' + ');
 
-  let host, dialog, theme, discord, note, settings, recording;
+  let host, dialog, theme, discord, note, settings, recording, gear, updateBanner, updateText, updateInfo;
   const boxes = {};
 
   const build = () => {
@@ -111,8 +120,18 @@
       boxes[name] = el('button', { type: 'button', className: 'box', onclick: () => record(name) });
       return el('div', { className: 'row' }, el('span', {}, text), boxes[name]);
     });
+    updateText = el('span', {});
+    updateBanner = el('div', { className: 'update', hidden: true, role: 'region', 'aria-label': 'Update available' },
+      updateText,
+      el('div', { className: 'update-actions' },
+        el('button', { type: 'button', className: 'btn-primary', onclick: () => updateInfo && send({ openUpdate: updateInfo.url }) }, 'Download'),
+        el('button', { type: 'button', className: 'btn-secondary', onclick: () => {
+          if (updateInfo) localStorage.setItem('ytr-dismissed-update', updateInfo.version);
+          renderUpdate();
+        } }, 'Later')));
     dialog = el('dialog', { 'aria-label': 'Settings', onclose: () => record(null) },
       el('header', {}, el('h2', {}, 'Settings'), el('button', { type: 'button', className: 'box', onclick: () => dialog.close() }, 'Close')),
+      updateBanner,
       el('div', { className: 'row' }, el('label', { htmlFor: 'theme' }, 'Theme'), theme),
       el('div', { className: 'row' }, el('label', { htmlFor: 'look' }, lookLabel), look),
       el('div', { className: 'row' }, el('label', { htmlFor: 'discord' }, 'Show what I play on Discord'), discord),
@@ -121,11 +140,13 @@
     // YouTube's own keys, such as K for pause, must not react to typing in the panel.
     for (const type of ['keydown', 'keyup', 'keypress']) host.addEventListener(type, (e) => e.stopPropagation());
 
+    gear = el('button', { type: 'button', className: 'gear', title: 'Player settings', 'aria-label': 'Player settings', onclick: () => { send({ settings: true }); note.textContent = ''; dialog.showModal(); } }, icon(GEAR));
     root.append(
       el('div', { className: 'switch', role: 'group', 'aria-label': 'Service' },
         service('youtube', 'Open YouTube', PLAY, !music), service('music', 'Open YouTube Music', NOTE, music)),
-      el('button', { type: 'button', className: 'gear', title: 'Player settings', 'aria-label': 'Player settings', onclick: () => { send({ settings: true }); note.textContent = ''; dialog.showModal(); } }, icon(GEAR)),
+      gear,
       dialog);
+    renderUpdate();
     const shade = () => host.toggleAttribute('dark', music || document.documentElement.hasAttribute('dark'));
     new MutationObserver(shade).observe(document.documentElement, { attributeFilter: ['dark'] });
     shade();
@@ -196,6 +217,20 @@
     loadedDark ??= dark;
     if (!music && s.theme !== 'system' && dark !== (s.theme === 'dark')) paint(!dark);
     if (dialog) show();
+  };
+  const renderUpdate = () => {
+    if (!gear || !updateBanner) return;
+    const active = updateInfo && localStorage.getItem('ytr-dismissed-update') !== updateInfo.version;
+    gear.toggleAttribute('data-update', !!active);
+    const labelText = active ? `Player settings (version ${updateInfo.version} available)` : 'Player settings';
+    gear.title = labelText;
+    gear.setAttribute('aria-label', labelText);
+    updateBanner.hidden = !active;
+    if (active) updateText.textContent = `Version ${updateInfo.version} is available`;
+  };
+  window.__ytrUpdate = (info) => {
+    updateInfo = info;
+    renderUpdate();
   };
   window.__ytrSettings = receive;
 

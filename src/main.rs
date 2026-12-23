@@ -8,6 +8,7 @@ mod player;
 mod presence;
 mod settings;
 mod shields;
+mod update;
 
 use settings::Settings;
 use std::cell::{Cell, RefCell};
@@ -45,6 +46,7 @@ pub enum UserEvent {
     FullScreen(bool),
     ToggleDiscord,
     Page(String),
+    Update(update::Release),
 }
 
 pub fn data_dir() -> PathBuf {
@@ -173,6 +175,8 @@ fn main() {
     let _ = webview.load_url(last_site());
 
     let mut discord = settings.borrow().discord.then(presence::start);
+    let mut latest_update: Option<Value> = None;
+    update::check_async(event_loop.create_proxy());
 
     let mut hidden = false;
     let mut covered_polls = 0;
@@ -216,9 +220,20 @@ fn main() {
                     Some("music") => open(MUSIC, &webview),
                     _ => {}
                 }
+                if let Some(url) = m["openUpdate"].as_str().filter(|u| update::is_valid_release_url(u)) {
+                    player::open_external(url);
+                }
                 if m.get("settings").is_some() || m.get("set").is_some() {
                     change(&settings, &m["set"], &window, &webview, &mut discord);
+                    if let Some(info) = &latest_update {
+                        let _ = webview.evaluate_script(&format!("window.__ytrUpdate?.({info})"));
+                    }
                 }
+            }
+            Event::UserEvent(UserEvent::Update(rel)) => {
+                let info = json!({ "version": rel.version, "url": rel.url });
+                let _ = webview.evaluate_script(&format!("window.__ytrUpdate?.({info})"));
+                latest_update = Some(info);
             }
             Event::UserEvent(UserEvent::FullScreen(on)) => {
                 window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
