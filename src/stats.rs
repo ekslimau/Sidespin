@@ -199,7 +199,41 @@ impl Stats {
         json!({
             "music": self.music.summary_json(),
             "video": self.video.summary_json(),
+            "achievements": self.achievements_json(),
         })
+    }
+
+    pub fn achievements_json(&self) -> Value {
+        let total_secs = self.music.seconds + self.video.seconds;
+        let total_plays = self.music.plays + self.video.plays;
+        let total_sessions = self.music.sessions + self.video.sessions;
+        let unique_artists = self.music.artists.values().filter(|a| a.plays > 0).count() as u64;
+        let max_track_plays = self.music.tracks.values().map(|t| t.plays).max().unwrap_or(0);
+
+        let item = |id: &str, title: &str, desc: &str, current: u64, target: u64, unit: &str| {
+            json!({
+                "id": id,
+                "title": title,
+                "desc": desc,
+                "current": current.min(target),
+                "target": target,
+                "unlocked": current >= target,
+                "unit": unit,
+            })
+        };
+        json!([
+            item("first_play", "First Track", "Finish your first 30-second play", total_plays, 1, "plays"),
+            item("hours_1", "1 Hour", "Listen or watch for 1 hour", total_secs, 3600, "hours"),
+            item("hours_10", "10 Hours", "Reach 10 hours of playback", total_secs, 36000, "hours"),
+            item("hours_50", "50 Hours", "Reach 50 hours of playback", total_secs, 180000, "hours"),
+            item("hours_100", "100 Hours", "Reach 100 hours of playback", total_secs, 360000, "hours"),
+            item("hours_500", "500 Hours", "Reach 500 hours of playback", total_secs, 1800000, "hours"),
+            item("plays_100", "100 Plays", "Play 100 tracks or videos", total_plays, 100, "plays"),
+            item("plays_1000", "1,000 Plays", "Play 1,000 tracks or videos", total_plays, 1000, "plays"),
+            item("artists_25", "25 Artists", "Listen to 25 different music artists", unique_artists, 25, "artists"),
+            item("repeat_10", "On Repeat", "Play a single song 10 times", max_track_plays, 10, "plays"),
+            item("sessions_20", "Regular", "Complete 20 listening sessions", total_sessions, 20, "sessions"),
+        ])
     }
 
     fn to_storage_json(&self) -> Value {
@@ -363,5 +397,21 @@ mod tests {
         s.on_report(&track, false, 1000);
         s.on_report(&Value::Null, false, 1100);
         assert_eq!((s.music.seconds, s.music.plays), (0, 0));
+    }
+
+    #[test]
+    fn unlocks_100_hours_and_repeat_achievements() {
+        let mut s = Stats::default();
+        s.music.seconds = 360_000;
+        s.music.plays = 120;
+        s.music.sessions = 20;
+        s.music.tracks.insert("Fav\0Band".into(), Entry { title: "Fav".into(), artist: "Band".into(), plays: 10, seconds: 2400 });
+        let list = s.achievements_json();
+        let arr = list.as_array().unwrap();
+        let by_id = |id: &str| arr.iter().find(|a| a["id"] == id).unwrap();
+        assert_eq!(by_id("hours_100")["unlocked"], true);
+        assert_eq!(by_id("hours_500")["unlocked"], false);
+        assert_eq!(by_id("repeat_10")["unlocked"], true);
+        assert_eq!(by_id("sessions_20")["unlocked"], true);
     }
 }

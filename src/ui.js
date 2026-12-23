@@ -57,6 +57,16 @@
     .stats-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
     .btn-danger { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #e5485d; color: var(--fg); font-weight: 600; }
     .btn-danger:hover { background: #e5485d; color: #fff; }
+    .ach-head { font-weight: 700; margin-bottom: 12px; }
+    .ach-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 480px) { .ach-grid { grid-template-columns: 1fr; } }
+    .ach { padding: 12px; border-radius: 12px; background: var(--soft); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+    .ach[data-unlocked=true] { border-color: var(--accent, #d92b3a); }
+    .ach-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .ach-title { font-weight: 700; }
+    .ach-badge { padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--on); color: var(--onfg); }
+    .ach-desc { font-size: 13px; }
+    .ach-prog { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
     @media (max-width: 1000px) { .switch span { display: none; } .switch button { padding: 0 9px; } }
     @media (max-width: 700px) { :host { position: fixed; right: 16px; top: calc(100vh - 136px); z-index: 3000; margin: 0; padding: 4px; border-radius: 24px; background: var(--bg); box-shadow: 0 0 0 1px var(--line); } }
     dialog { width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); color: var(--fg); }
@@ -417,14 +427,46 @@
     if (m > 0) return `${m}m`;
     return `${s}s`;
   };
+  const fmtAchProgress = (a) => {
+    if (a.unit === 'hours') {
+      const curH = Math.floor((a.current || 0) / 3600);
+      const tgtH = Math.floor((a.target || 1) / 3600);
+      return a.current < 3600 ? `${fmtDuration(a.current)} / ${tgtH}h` : `${curH}h / ${tgtH}h`;
+    }
+    return `${a.current || 0} / ${a.target || 1}`;
+  };
   const renderStats = () => {
     if (!statsBody) return;
     statsBody.replaceChildren();
+    const tabs = el('div', { className: 'tabs', role: 'tablist' },
+      el('button', { type: 'button', role: 'tab', 'aria-selected': String(statsTab === 'music'), onclick: () => { statsTab = 'music'; renderStats(); } }, 'Music'),
+      el('button', { type: 'button', role: 'tab', 'aria-selected': String(statsTab === 'video'), onclick: () => { statsTab = 'video'; renderStats(); } }, 'Videos'),
+      el('button', { type: 'button', role: 'tab', 'aria-selected': String(statsTab === 'achievements'), onclick: () => { statsTab = 'achievements'; renderStats(); } }, 'Achievements'));
+
+    if (statsTab === 'achievements') {
+      const list = statsData?.achievements || [];
+      const done = list.filter((a) => a.unlocked).length;
+      const cards = list.map((a) => {
+        const pct = Math.min(100, Math.round(((a.current || 0) / Math.max(1, a.target || 1)) * 100));
+        const fill = el('div', { className: 'rank-fill' });
+        fill.style.width = `${pct}%`;
+        return el('div', { className: 'ach', 'data-unlocked': String(!!a.unlocked) },
+          el('div', { className: 'ach-top' },
+            el('span', { className: 'ach-title' }, a.title),
+            ...(a.unlocked ? [el('span', { className: 'ach-badge' }, 'Unlocked')] : [])),
+          el('div', { className: 'ach-desc' }, a.desc),
+          el('div', { className: 'rank-bar' }, fill),
+          el('div', { className: 'ach-prog' }, fmtAchProgress(a)));
+      });
+      statsBody.append(
+        tabs,
+        el('div', { className: 'ach-head' }, `${done} of ${list.length} unlocked`),
+        el('div', { className: 'ach-grid' }, ...cards));
+      return;
+    }
+
     const isMusic = statsTab === 'music';
     const b = statsData?.[statsTab] || { seconds: 0, plays: 0, sessions: 0, avgSession: 0, topTracks: [], topArtists: [] };
-    const tabs = el('div', { className: 'tabs', role: 'tablist' },
-      el('button', { type: 'button', role: 'tab', 'aria-selected': String(isMusic), onclick: () => { statsTab = 'music'; renderStats(); } }, 'Music'),
-      el('button', { type: 'button', role: 'tab', 'aria-selected': String(!isMusic), onclick: () => { statsTab = 'video'; renderStats(); } }, 'Videos'));
     const kpis = el('div', { className: 'kpis' },
       el('div', { className: 'kpi' }, el('div', { className: 'kpi-val' }, fmtDuration(b.seconds)), el('div', { className: 'kpi-lbl' }, isMusic ? 'Listening time' : 'Watch time')),
       el('div', { className: 'kpi' }, el('div', { className: 'kpi-val' }, String(b.plays || 0)), el('div', { className: 'kpi-lbl' }, 'Total plays')),
