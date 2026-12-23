@@ -104,9 +104,15 @@ fn change(
 }
 
 fn main() {
-    if player::focus_running_instance(WINDOW_CLASS) {
-        return;
-    }
+    // Isolated test profiles use their own window class so they do not focus a live player.
+    let window_class = if std::env::var_os("YTRINGAN_DATA").is_some() {
+        "YouTubeRinganTestWindow"
+    } else {
+        if player::focus_running_instance(WINDOW_CLASS) {
+            return;
+        }
+        WINDOW_CLASS
+    };
 
     let settings = Rc::new(RefCell::new(Settings::load()));
     // True while the settings panel records a new shortcut.
@@ -115,7 +121,7 @@ fn main() {
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let window = WindowBuilder::new()
         .with_title(APP_NAME)
-        .with_window_classname(WINDOW_CLASS)
+        .with_window_classname(window_class)
         .with_inner_size(LogicalSize::new(1180.0, 760.0))
         .with_min_inner_size(LogicalSize::new(480.0, 360.0))
         .with_window_icon(Icon::from_resource(1, None).ok())

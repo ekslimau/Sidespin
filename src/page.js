@@ -7,6 +7,163 @@
     window.addEventListener('beforeunload', (e) => e.stopImmediatePropagation(), true);
   }
 
+  // YouTube's volume slider is linear, so its lowest steps still sound loud; YouTube Music already curves it.
+  // Match YouTube Music's curve on www.youtube.com while returning the linear value so YouTube's slider stays put.
+  if (location.hostname === 'www.youtube.com') {
+    const desc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume');
+    if (desc?.get && desc?.set) {
+      const linear = new WeakMap();
+      const curve = (x) => (Math.pow(16, x) - 1) / 15;
+      const uncurve = (y) => Math.log(1 + 15 * y) / Math.log(16);
+      Object.defineProperty(HTMLMediaElement.prototype, 'volume', {
+        configurable: true,
+        enumerable: desc.enumerable,
+        get() {
+          return linear.has(this) ? linear.get(this) : uncurve(desc.get.call(this));
+        },
+        set(v) {
+          const x = Math.min(1, Math.max(0, Number(v)));
+          if (!Number.isFinite(x)) return;
+          linear.set(this, x);
+          desc.set.call(this, curve(x));
+        },
+      });
+    }
+
+    const activePlayer = (el) => {
+      const p = el?.closest?.('#movie_player, #shorts-player') ?? document.querySelector('#movie_player, #shorts-player');
+      return p && typeof p.getVolume === 'function' && typeof p.setVolume === 'function' ? p : null;
+    };
+    const saveVolume = (vol, muted) => {
+      try {
+        const now = Date.now();
+        const data = JSON.stringify({ volume: vol, muted: !!muted });
+        localStorage.setItem('yt-player-volume', JSON.stringify({ data, expiration: now + 2592000000, creation: now }));
+        sessionStorage.setItem('yt-player-volume', JSON.stringify({ data, creation: now }));
+      } catch {}
+    };
+
+    // Floating percentage badge above the volume slider, mounted inside the player so it works in fullscreen too.
+    const tipSheet = new CSSStyleSheet();
+    tipSheet.replaceSync(`
+      .ytr-vol-tip {
+        position: absolute; z-index: 90; pointer-events: none; opacity: 0;
+        transform: translate(-50%, 0); padding: 3px 8px; border-radius: 6px;
+        background: rgba(15, 15, 15, 0.92); color: #fff; border: 1px solid rgba(255, 255, 255, 0.24);
+        font: 600 12px/1.2 Roboto, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums;
+        white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      }
+      .ytr-vol-tip[data-show] { opacity: 1; }
+      @media (prefers-reduced-motion: no-preference) {
+        .ytr-vol-tip { transition: opacity .12s ease; }
+      }
+    `);
+    document.adoptedStyleSheets.push(tipSheet);
+
+    let tip, tipTimer, hoverVol = false;
+    const ensureTip = (p) => {
+      if (!p) return null;
+      if (!tip) {
+        tip = document.createElement('div');
+        tip.className = 'ytr-vol-tip';
+        tip.setAttribute('aria-hidden', 'true');
+      }
+      if (tip.parentElement !== p) p.append(tip);
+      return tip;
+    };
+    const showTip = (p, keepOpen = false) => {
+      const t = ensureTip(p);
+      if (!t) return;
+      const muted = p.isMuted?.() ?? p.querySelector('video')?.muted;
+      const pct = Math.round(p.getVolume?.() ?? (p.querySelector('video')?.volume ?? 1) * 100);
+      t.textContent = muted || pct === 0 ? '0% · Muted' : `${pct}%`;
+      const anchor = p.querySelector('.ytp-volume-panel, .ytp-volume-area, .ytp-mute-button, #volume-slider');
+      const pr = p.getBoundingClientRect();
+      const ar = anchor?.getBoundingClientRect();
+      if (ar && ar.width > 0 && pr.width > 0) {
+        t.style.left = `${Math.round(ar.left - pr.left + ar.width / 2)}px`;
+        t.style.top = `${Math.max(8, Math.round(ar.top - pr.top - 28))}px`;
+      } else {
+        t.style.left = '80px';
+        t.style.top = '16px';
+      }
+      t.setAttribute('data-show', '');
+      clearTimeout(tipTimer);
+      if (!keepOpen && !hoverVol) {
+        tipTimer = setTimeout(() => tip?.removeAttribute('data-show'), 1200);
+      }
+    };
+
+    const stepVolume = (p, delta) => {
+      const cur = Math.round(p.getVolume());
+      const next = Math.min(100, Math.max(0, cur + delta));
+      if (delta > 0 && p.isMuted?.()) p.unMute?.();
+      p.setVolume(next);
+      saveVolume(next, next === 0 && p.isMuted?.());
+      showTip(p);
+    };
+    const onVolumeSlider = (el) => !!el?.closest?.('.ytp-volume-panel, .ytp-volume-area, #volume-slider');
+    const inMenuOrInput = (el) => !!el?.closest?.('input, textarea, [contenteditable], .ytp-settings-menu, .ytp-panel-menu');
+
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      const slider = onVolumeSlider(e.target);
+      const inPlayer = !!e.target?.closest?.('#movie_player, #shorts-player');
+      if (!slider && (!inPlayer || inMenuOrInput(e.target))) return;
+      let delta = 0;
+      if (e.key === 'ArrowUp' || (slider && e.key === 'ArrowRight')) delta = 1;
+      else if (e.key === 'ArrowDown' || (slider && e.key === 'ArrowLeft')) delta = -1;
+      if (!delta) return;
+      const p = activePlayer(e.target);
+      if (!p || (p.id === 'shorts-player' && !slider)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      stepVolume(p, delta);
+    }, true);
+
+    document.addEventListener('wheel', (e) => {
+      if (!onVolumeSlider(e.target) || !e.deltaY) return;
+      const p = activePlayer(e.target);
+      if (!p) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      stepVolume(p, e.deltaY < 0 ? 1 : -1);
+    }, { capture: true, passive: false });
+
+    const seenVideo = new WeakSet();
+    document.addEventListener('volumechange', (e) => {
+      if (e.target?.tagName !== 'VIDEO') return;
+      if (!seenVideo.has(e.target)) {
+        seenVideo.add(e.target);
+        if (!hoverVol) return;
+      }
+      const p = activePlayer(e.target);
+      if (p) showTip(p, hoverVol);
+    }, true);
+
+    document.addEventListener('pointerover', (e) => {
+      if (!onVolumeSlider(e.target)) return;
+      hoverVol = true;
+      const p = activePlayer(e.target);
+      if (p) showTip(p, true);
+    }, true);
+    document.addEventListener('pointerout', (e) => {
+      if (!hoverVol || !onVolumeSlider(e.target) || onVolumeSlider(e.relatedTarget)) return;
+      hoverVol = false;
+      clearTimeout(tipTimer);
+      tipTimer = setTimeout(() => !hoverVol && tip?.removeAttribute('data-show'), 350);
+    }, true);
+    document.addEventListener('focusin', (e) => {
+      if (!onVolumeSlider(e.target)) return;
+      const p = activePlayer(e.target);
+      if (p) showTip(p, true);
+    }, true);
+    document.addEventListener('focusout', (e) => {
+      if (!onVolumeSlider(e.target) || onVolumeSlider(e.relatedTarget)) return;
+      if (!hoverVol) tip?.removeAttribute('data-show');
+    }, true);
+  }
+
   // Ryzen 5000 integrated graphics has no AV1 decoder, so AV1 would be decoded on the CPU.
   // Reporting it as unsupported makes YouTube send VP9 or H.264, which the GPU decodes.
   const av1 = (type) => /av01|av1/i.test(String(type));
