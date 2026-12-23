@@ -45,7 +45,7 @@ The raw data is in [`benchmarks/results.csv`](benchmarks/results.csv), and [`ben
 
 ## What changed from Brave Rust
 
-This project started as [brave-rust](https://github.com/normal88/brave-rust) by [normal88](https://github.com/normal88), a Brave-style browser written in Rust. We turned the full browser into a dedicated player, and `src/` went from 9,770 lines to 531.
+This project started as [brave-rust](https://github.com/normal88/brave-rust) by [normal88](https://github.com/normal88), a Brave-style browser written in Rust. We turned the full browser into a dedicated player, and `src/` went from 9,770 lines to 535.
 
 ```mermaid
 flowchart LR
@@ -70,6 +70,10 @@ flowchart LR
 
 ## Get started
 
+**[Download the installer](https://github.com/ekslimau/YouTube-Player/releases/latest)** for Windows 10 or 11 (64-bit). It adds a desktop icon and needs no administrator rights. The installer is not code-signed, so Windows SmartScreen may show a warning.
+
+### Build it yourself
+
 You need Windows 10 or 11, [Rust](https://rustup.rs) (MSVC), and the C++ Build Tools with the Windows SDK.
 
 ```powershell
@@ -78,6 +82,8 @@ cd YouTube-Player
 cargo build --release
 .\target\release\youtube-player.exe
 ```
+
+To build the installer, install [Inno Setup](https://jrsoftware.org/isinfo.php) and compile [`installer/youtube-player.iss`](installer/youtube-player.iss) after the release build. It creates `target\installer\YouTube-Player-Setup.exe`, which adds desktop and Start menu shortcuts and an uninstaller, without administrator rights.
 
 Sign-in data and cache are stored in `%LOCALAPPDATA%\YouTubeRingan`.
 
@@ -90,6 +96,7 @@ Sign-in data and cache are stored in `%LOCALAPPDATA%\YouTubeRingan`.
 | [`src/shields.rs`](src/shields.rs) | Turns filter rules into a single page script |
 | [`src/page.js`](src/page.js) | Refuses AV1 and prevents the "Leave site?" dialog |
 | [`tools/build-resources.mjs`](tools/build-resources.mjs) | Rebuilds `assets/resources.json`, from Brave Rust |
+| [`installer/`](installer/youtube-player.iss) | Windows installer script |
 | [`benchmarks/`](benchmarks/README.md) | Performance script and results |
 
 Changes are listed in the [changelog](CHANGELOG.md).
