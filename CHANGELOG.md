@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Record Shop look for YouTube and YouTube Music: records on wooden shelves, a turntable for songs, and a wooden television for videos. YouTube Music starts with it.
+- YouTube and YouTube Music now offer the same looks: Record Shop, Spotify, Seasonal, and Original. The Spotify look has a banner, playlist covers, and a panel with the current song.
+- Seasonal decorations for the whole year.
+- Lyrics that follow the song, in the Lyrics tab of YouTube Music. Off by default, because the title and artist of each song are sent to LRCLIB.
+- **No repeats in Music autoplay** takes songs you heard or skipped lately out of the automatic list. Off by default.
+- Your Stats, with top songs and artists, listening time, and milestones. Stored only on your computer.
+- Optional sponsor skipping with SponsorBlock, custom background, audio quality, fade on play and pause, colors from the cover art, and hiding to the tray on close.
+- The player resumes the last track and position, dismisses "Still watching?" prompts, and tells you about a new release.
+
+### Changed
+- The YouTube volume slider moves in 1% steps and is quieter at the low end.
+
+### Fixed
+- In YouTube Music, the player bar no longer stays hidden after the window was made very narrow and wide again.
+
 ## 0.4.0 (23 December 2026)
 
 ### Added

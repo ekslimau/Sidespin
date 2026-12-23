@@ -26,7 +26,7 @@
   };
   // YouTube Music hides its bars in a very narrow window and forgets to show them again.
   const bars = new CSSStyleSheet();
-  bars.replaceSync('ytmusic-app-layout:not([is-mweb-modernization-enabled]) > :is(ytmusic-player-bar, ytmusic-nav-bar) { visibility: visible !important; }');
+  bars.replaceSync('ytmusic-app-layout:not([is-mweb-modernization-enabled]) > :is(ytmusic-player-bar, ytmusic-nav-bar) { visibility: visible !important; } @media (max-width: 480px) { html:is([ytr-look="store"], [ytr-look="seasonal"]) .ytr-hero { padding-right: 16px; } html:is([ytr-look="store"], [ytr-look="seasonal"]) .ytr-hero :is(.ytr-art, .ytr-art2) { display: none; } }');
   document.adoptedStyleSheets.push(bars);
 
   let hero, shown = '';
