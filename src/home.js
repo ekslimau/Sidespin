@@ -24,6 +24,11 @@
     }
     return found;
   };
+  // YouTube Music hides its bars in a very narrow window and forgets to show them again.
+  const bars = new CSSStyleSheet();
+  bars.replaceSync('ytmusic-app-layout:not([is-mweb-modernization-enabled]) > :is(ytmusic-player-bar, ytmusic-nav-bar) { visibility: visible !important; }');
+  document.adoptedStyleSheets.push(bars);
+
   let hero, shown = '';
   const syncHero = () => {
     const page = $('ytmusic-browse-response#browse-page');
@@ -99,7 +104,7 @@
     });
     now?.remove();
     now = el('aside', { className: 'ytr-now', ariaLabel: 'Now playing' },
-      el('button', { type: 'button', className: 'big', ariaLabel: 'Open player', onclick: () => $('ytmusic-player-bar .toggle-player-page-button')?.click() }),
+      el('button', { type: 'button', className: 'big', ariaLabel: 'Open player', onclick: () => $('ytmusic-player-bar:not(#top-player-bar) .toggle-player-page-button')?.click() }),
       el('h2', {}, meta.title), el('p', {}, meta.artist), ...(next.length ? [el('h3', {}, 'Next up'), ...next] : []));
     layout.append(now);
   };
