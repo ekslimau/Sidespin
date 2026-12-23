@@ -4,7 +4,7 @@
 
 #define AppName "YouTube Player"
 #define AppExe "youtube-player.exe"
-#define AppVersion "0.2.2"
+#define AppVersion "0.4.0"
 
 [Setup]
 ; Never change AppId: Windows uses it to recognise updates.

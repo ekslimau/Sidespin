@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0 (23 December 2026)
+
+### Added
+- YouTube Music has a new look modelled on Spotify: rounded panels, green accents, and the playback buttons above the progress bar in the middle. It is on by default. Choose **Original** under **YouTube Music look** in the settings to go back.
+- YouTube has a soft gradient background. From 1 December to 1 January it also has Christmas decorations at the edges. Choose **Original** under **YouTube look** in the settings to go back.
+
+### Changed
+- Changing the theme on YouTube no longer reloads the page. The video plays on and the settings stay open.
+- YouTube's ambient mode, the glow around a video, is hidden with the new background.
+
+### Fixed
+- The sound no longer cuts out for about half a second when a game covers the player or when you return to it. The switch to 144p caused it and is gone. A hidden 1080p video uses about 50 MB more memory than before.
+- The Discord status for a YouTube video no longer replaces the game or app you are using in Serein. It now appears beside it as "Listening to", like YouTube Music.
+- On the YouTube Music search page, the search box no longer lies over the service switch.
+
 ## 0.2.2 (23 December 2026)
 
 ### Fixed
