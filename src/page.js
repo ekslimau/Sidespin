@@ -43,8 +43,14 @@
     const video = player();
     const meta = navigator.mediaSession?.metadata;
     if (!video || video.paused || video.ended || !meta?.title) return post(null);
-    const start = Date.now() - (video.currentTime / video.playbackRate) * 1000;
-    const end = start + (video.duration / video.playbackRate) * 1000;
+    // Still loading: the playing event follows.
+    if (Number.isNaN(video.duration)) return;
+    // Joined tracks can share one video element, whose own clock then runs on. The player's clock restarts.
+    const controls = document.getElementById('movie_player');
+    const at = controls.getCurrentTime?.() ?? video.currentTime;
+    const length = Number.isFinite(video.duration) ? (controls.getDuration?.() ?? video.duration) : Infinity;
+    const start = Date.now() - (at / video.playbackRate) * 1000;
+    const end = start + (length / video.playbackRate) * 1000;
     post({
       music: location.hostname === 'music.youtube.com',
       account: account(),
@@ -56,12 +62,21 @@
     });
   };
   // The title arrives shortly after playback starts, and a track change fires several events.
-  const later = (e) => {
-    if (e.target !== player()) return;
+  const later = () => {
     clearTimeout(timer);
     timer = setTimeout(report, 1500);
   };
-  for (const type of ['playing', 'pause', 'seeked', 'ratechange', 'emptied']) document.addEventListener(type, later, true);
+  const onEvent = (e) => e.target === player() && later();
+  for (const type of ['playing', 'pause', 'seeked', 'ratechange', 'emptied']) document.addEventListener(type, onEvent, true);
+  // Joined tracks fire no player event, but the page always sets a new title.
+  const metadata = Object.getOwnPropertyDescriptor(MediaSession.prototype, 'metadata');
+  Object.defineProperty(MediaSession.prototype, 'metadata', {
+    ...metadata,
+    set(value) {
+      metadata.set.call(this, value);
+      later();
+    },
+  });
   window.addEventListener('pagehide', () => post(null));
   window.__ytrReport = report;
 })();

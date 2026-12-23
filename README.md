@@ -63,7 +63,7 @@ The raw data is in [`benchmarks/results.csv`](benchmarks/results.csv), and [`ben
 
 ## What changed from Brave Rust
 
-This project started as [brave-rust](https://github.com/normal88/brave-rust) by [normal88](https://github.com/normal88), a Brave-style browser written in Rust. We turned the full browser into a dedicated player, and `src/` went from 9,770 lines to 1,148.
+This project started as [brave-rust](https://github.com/normal88/brave-rust) by [normal88](https://github.com/normal88), a Brave-style browser written in Rust. We turned the full browser into a dedicated player, and `src/` went from 9,770 lines to 1,163.
 
 ```mermaid
 flowchart LR
