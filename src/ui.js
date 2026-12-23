@@ -72,7 +72,7 @@
   const label = ({ mods, vk }) => [mods & 1 && 'Ctrl', mods & 2 && 'Alt', mods & 4 && 'Shift',
     vk >= 112 && vk <= 135 ? 'F' + (vk - 111) : NAMES[vk] ?? String.fromCharCode(vk)].filter(Boolean).join(' + ');
 
-  let host, dialog, theme, discord, closeToTray, sponsorBlock, smoothFade, audioQuality, highOpt, note, settings, recording, gear, updateBanner, updateText, updateInfo;
+  let host, dialog, theme, discord, closeToTray, sponsorBlock, smoothFade, audioQuality, highOpt, dynamicColor, note, settings, recording, gear, updateBanner, updateText, updateInfo;
   const boxes = {};
 
   const build = () => {
@@ -122,6 +122,7 @@
       el('option', { value: 'low' }, 'Low (~50 kbps)'),
       el('option', { value: 'medium' }, 'Medium (~130 kbps)'),
       highOpt);
+    dynamicColor = el('input', { type: 'checkbox', id: 'dynamic-color', onchange: () => send({ set: { dynamicColor: dynamicColor.checked } }) });
     const look = el('select', { className: 'box', id: 'look', onchange: () => {
       localStorage.setItem('ytr-look', look.value);
       useLook(look.value !== 'original');
@@ -151,6 +152,7 @@
       el('div', { className: 'row' }, el('label', { htmlFor: 'sponsor-block' }, 'Skip sponsors (SponsorBlock)'), sponsorBlock),
       el('div', { className: 'row' }, el('label', { htmlFor: 'smooth-fade' }, 'Smooth fade on play and pause'), smoothFade),
       el('div', { className: 'row' }, el('label', { htmlFor: 'audio-quality' }, 'Audio quality'), audioQuality),
+      el('div', { className: 'row' }, el('label', { htmlFor: 'dynamic-color' }, 'Match colors to cover art'), dynamicColor),
       ...shortcuts, note);
     dialog.addEventListener('keydown', capture);
     // YouTube's own keys, such as K for pause, must not react to typing in the panel.
@@ -185,6 +187,7 @@
     highOpt.textContent = isPremium ? 'High (256 kbps)' : 'High (Requires Premium)';
     const savedQ = settings.audioQuality || 'medium';
     audioQuality.value = !isPremium && savedQ === 'high' ? 'medium' : savedQ;
+    dynamicColor.checked = settings.dynamicColor !== false;
   };
   // Shortcuts are paused while a new one is recorded, or pressing the old one would run it.
   const record = (name) => {

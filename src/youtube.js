@@ -37,8 +37,9 @@
   ].join(', ') : '') + 'radial-gradient(70% 60% at 100% 100%, var(--ytr-glow), transparent), linear-gradient(var(--ytr-top), var(--ytr-base) 75%)';
 
   const CSS = `
-    html { --ytr-base: #f4f8f8; --ytr-top: #dcebe8; --ytr-glow: #f6d9de; background: var(--ytr-base) !important; }
-    html[dark] { --ytr-base: #0d1114; --ytr-top: #15302b; --ytr-glow: #3a1620; }
+    html { --ytr-base: #f4f8f8; --ytr-top: var(--ytr-art-light-top, #dcebe8); --ytr-glow: var(--ytr-art-light-glow, #f6d9de); background: var(--ytr-base) !important; }
+    html[dark] { --ytr-base: #0d1114; --ytr-top: var(--ytr-art-tint, #15302b); --ytr-glow: var(--ytr-art-glow, #3a1620); }
+    ytr-controls { --accent: var(--ytr-art-accent, #d92b3a); }
     body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: ${art(LIGHT)}; }
     html[dark] body::before { background: ${art(DARK)}; }
     ytd-app { background: transparent !important; }

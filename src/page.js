@@ -418,6 +418,7 @@
     set(value) {
       metadata.set.call(this, value);
       later();
+      setTimeout(() => typeof triggerCover === 'function' && triggerCover(), 0);
     },
   });
   window.addEventListener('pagehide', () => post(null));
@@ -599,11 +600,120 @@
   }
   window.addEventListener('yt-navigate-finish', requestSponsor);
 
+  // Dynamic palette extracted from the current cover art (runs once per track change on a 16x16 canvas).
+  let dynamicColorEnabled = true, lastArtUrl = '', artCanvas, artCtx;
+  const ART_VARS = ['--ytr-art-accent', '--ytr-art-fg', '--ytr-art-tint', '--ytr-art-glow', '--ytr-art-light-top', '--ytr-art-light-glow'];
+  const clearArtColors = () => {
+    lastArtUrl = '';
+    const s = document.documentElement.style;
+    for (const v of ART_VARS) s.removeProperty(v);
+  };
+  const rgbToHsl = (r, g, b) => {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    let h = 0, s = 0, l = (max + min) / 2;
+    if (d) {
+      s = d / (1 - Math.abs(2 * l - 1));
+      h = max === r ? ((g - b) / d + (g < b ? 6 : 0)) : max === g ? ((b - r) / d + 2) : ((r - g) / d + 4);
+      h *= 60;
+    }
+    return [h, s, l];
+  };
+  const hslToRgb = (h, s, l) => {
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = l - c / 2;
+    let r = 0, g = 0, b = 0;
+    if (h < 60) [r, g, b] = [c, x, 0];
+    else if (h < 120) [r, g, b] = [x, c, 0];
+    else if (h < 180) [r, g, b] = [0, c, x];
+    else if (h < 240) [r, g, b] = [0, x, c];
+    else if (h < 300) [r, g, b] = [x, 0, c];
+    else [r, g, b] = [c, 0, x];
+    return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+  };
+  const luminance = (r, g, b) => {
+    const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  };
+  const contrast = (l1, l2) => (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  const applyArtHue = (h, s) => {
+    const sat = Math.min(0.82, Math.max(0.45, s));
+    let l = 0.58;
+    const darkBgLum = luminance(18, 18, 18);
+    let rgb = hslToRgb(h, sat, l);
+    while (contrast(luminance(...rgb), darkBgLum) < 5.0 && l < 0.82) {
+      l += 0.03;
+      rgb = hslToRgb(h, sat, l);
+    }
+    const accentLum = luminance(...rgb);
+    const fg = contrast(accentLum, luminance(15, 15, 15)) >= contrast(accentLum, 1) ? '#0f0f0f' : '#ffffff';
+    const root = document.documentElement.style;
+    const H = Math.round(h);
+    const S = Math.round(sat * 100);
+    root.setProperty('--ytr-art-accent', `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`);
+    root.setProperty('--ytr-art-fg', fg);
+    root.setProperty('--ytr-art-tint', `hsl(${H}, ${Math.min(58, S)}%, 20%)`);
+    root.setProperty('--ytr-art-glow', `hsl(${(H + 28) % 360}, ${Math.min(55, S)}%, 18%)`);
+    root.setProperty('--ytr-art-light-top', `hsl(${H}, ${Math.min(42, S)}%, 88%)`);
+    root.setProperty('--ytr-art-light-glow', `hsl(${(H + 28) % 360}, ${Math.min(45, S)}%, 90%)`);
+  };
+  const sampleCover = (url) => {
+    if (!dynamicColorEnabled || !url || url === lastArtUrl) return;
+    lastArtUrl = url;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (!dynamicColorEnabled || url !== lastArtUrl) return;
+      try {
+        if (!artCanvas) {
+          artCanvas = document.createElement('canvas');
+          artCanvas.width = 16;
+          artCanvas.height = 16;
+          artCtx = artCanvas.getContext('2d', { willReadFrequently: true });
+        }
+        artCtx.drawImage(img, 0, 0, 16, 16);
+        const data = artCtx.getImageData(0, 0, 16, 16).data;
+        const buckets = Array.from({ length: 12 }, () => ({ w: 0, hSin: 0, hCos: 0, s: 0 }));
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 200) continue;
+          const [h, s, l] = rgbToHsl(data[i], data[i + 1], data[i + 2]);
+          if (l < 0.12 || l > 0.90 || s < 0.18) continue;
+          const w = s * (1 - Math.abs(l - 0.5) * 1.3);
+          const b = buckets[Math.floor(h / 30) % 12];
+          const rad = (h * Math.PI) / 180;
+          b.w += w; b.hSin += Math.sin(rad) * w; b.hCos += Math.cos(rad) * w; b.s += s * w;
+        }
+        const best = buckets.reduce((a, b) => (b.w > a.w ? b : a), buckets[0]);
+        if (best.w > 0.1) {
+          const hue = ((Math.atan2(best.hSin, best.hCos) * 180) / Math.PI + 360) % 360;
+          applyArtHue(hue, best.s / best.w);
+        } else {
+          clearArtColors();
+        }
+      } catch {
+        // Cross-origin image without CORS header: keep default theme colors cleanly.
+      }
+    };
+    img.src = url;
+  };
+
+  // Hook into MediaSession metadata updates so cover art color refreshes on every track change.
+  const triggerCover = () => {
+    const art = navigator.mediaSession?.metadata?.artwork;
+    const src = art?.length ? (art[0]?.src || art.at(-1)?.src) : '';
+    if (src) sampleCover(src);
+  };
+  document.addEventListener('playing', (e) => e.target === player() && triggerCover(), true);
+
   const pageSettingsListeners = [];
   window.__ytrOnPageSettings = (fn) => pageSettingsListeners.push(fn);
   window.__ytrPageSettings = (s) => {
     sbEnabled = !!s?.sponsorBlock;
     fadeEnabled = s?.smoothFade !== false;
+    dynamicColorEnabled = s?.dynamicColor !== false;
+    if (!dynamicColorEnabled) clearArtColors();
+    else triggerCover();
     if (s?.audioQuality && ['low', 'medium', 'high'].includes(s.audioQuality)) {
       audioQuality = s.audioQuality;
       localStorage.setItem('ytr-audio-quality', audioQuality);
