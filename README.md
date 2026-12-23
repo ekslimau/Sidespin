@@ -37,9 +37,9 @@ Both share the same page, so they never use memory at the same time.
 
 ## Performance
 
-<img src="docs/performance.svg" alt="Memory chart in MB for Brave, original Brave Rust, and YouTube Player. Music, minimized: 459, 325, 234. Music, visible: 515, 358, 280. Video, minimized: 478, 408, 310. Video, visible: 560, 479, 420." width="880" height="602">
+<img src="docs/performance.svg" alt="Memory chart in MB for Brave, original Brave Rust, and YouTube Player. Music, minimized: 356, 338, 238. Music, visible: 405, 399, 291. Video, minimized: 482, 442, 321. Video, visible: 600, 501, 439." width="880" height="602">
 
-Measured on 23 December 2026 on a Ryzen 5 5600G with 16 GB of RAM, integrated graphics, and Windows 11. Every app opened the same song and the same video, signed out, in a separate test profile. YouTube Player figures are the average of two runs, the others are single runs.
+Measured on 23 December 2026 on a Ryzen 5 5600G with 16 GB of RAM, integrated graphics, and Windows 11. Every app played the same song and the same video, signed out, in a separate test profile. YouTube Player figures and the Brave music figures are averages of two runs, the others are single runs.
 
 The raw data is in [`benchmarks/results.csv`](benchmarks/results.csv), and [`benchmarks/`](benchmarks/README.md) explains how to repeat the test.
 

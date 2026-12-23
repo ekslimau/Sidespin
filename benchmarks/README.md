@@ -8,8 +8,11 @@
 | `task_manager_mb` | Memory shown in Task Manager, used for the chart in the README |
 | `gpu_3d_percent` | GPU load for drawing |
 | `gpu_video_percent` | GPU load for decoding video |
+| `playback_seconds` | How far playback moved during a 12 second wait (visible) or a 2 second wait (minimized) |
 
 All child processes are included. The `minimized` state is measured 12 seconds after the window is minimized. CPU load is left out because it varied too much between runs.
+
+One Brave music run was discarded because Brave was still drawing during the minimized measurement. It was replaced by two runs in which the window was confirmed to be minimized.
 
 - Music: `https://music.youtube.com/watch?v=kJQP7kiw5Fk`
 - Video: `https://www.youtube.com/watch?v=aqz-KE-bpKQ` (Big Buck Bunny)

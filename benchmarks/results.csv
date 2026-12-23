@@ -1,17 +1,19 @@
-page,state,app,run,processes,private_mb,task_manager_mb,gpu_3d_percent,gpu_video_percent
-music,visible,Brave,1,11,643,515,2.3,0.0
-music,minimized,Brave,1,11,585,459,0.0,0.0
-music,visible,brave-rust 0.3.0,1,10,503,358,2.7,0.0
-music,minimized,brave-rust 0.3.0,1,10,443,325,0.0,0.0
-music,visible,YouTube Player,1,9,402,280,1.9,1.8
-music,minimized,YouTube Player,1,9,367,232,0.0,0.0
-music,visible,YouTube Player,2,9,403,280,2.0,3.0
-music,minimized,YouTube Player,2,9,364,235,0.0,0.0
-video,visible,Brave,1,10,715,560,5.1,0.0
-video,minimized,Brave,1,10,605,478,0.0,0.0
-video,visible,brave-rust 0.3.0,1,10,624,479,5.8,0.0
-video,minimized,brave-rust 0.3.0,1,10,530,408,0.0,0.0
-video,visible,YouTube Player,1,9,565,422,5.2,4.3
-video,minimized,YouTube Player,1,8,499,312,0.0,0.0
-video,visible,YouTube Player,2,9,560,418,4.9,4.3
-video,minimized,YouTube Player,2,8,497,308,0.0,0.0
+page,state,app,run,processes,private_mb,task_manager_mb,gpu_3d_percent,gpu_video_percent,playback_seconds
+music,visible,Brave,1,10,544,409,2.5,0.0,11.9
+music,minimized,Brave,1,10,478,361,0.0,0.0,2.01
+music,visible,Brave,2,10,533,400,2.5,0.0,12.0
+music,minimized,Brave,2,10,465,350,0.0,0.0,2.01
+music,visible,brave-rust 0.3.0,1,10,557,399,0.8,0.0,12.0
+music,minimized,brave-rust 0.3.0,1,10,457,338,0.0,0.0,2.01
+music,visible,YouTube Player,1,9,406,294,1.4,3.0,12.0
+music,minimized,YouTube Player,1,9,376,240,0.0,0.0,2.00
+music,visible,YouTube Player,2,9,398,288,0.8,3.1,12.0
+music,minimized,YouTube Player,2,9,365,235,0.0,0.0,2.00
+video,visible,Brave,1,11,764,600,5.1,0.0,11.9
+video,minimized,Brave,1,11,612,482,0.0,0.0,2.01
+video,visible,brave-rust 0.3.0,1,11,680,501,5.5,0.0,12.0
+video,minimized,brave-rust 0.3.0,1,11,591,442,0.0,0.0,2.02
+video,visible,YouTube Player,1,9,609,443,5.0,4.1,12.0
+video,minimized,YouTube Player,1,8,522,323,0.0,0.0,2.01
+video,visible,YouTube Player,2,9,585,434,5.1,4.1,12.0
+video,minimized,YouTube Player,2,8,517,319,0.0,0.0,2.01
