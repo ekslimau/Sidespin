@@ -257,7 +257,11 @@
     clearInterval(resumeTimer);
     const v = player();
     if (v && !v.paused && !v.ended) {
-      resumeTimer = setInterval(() => savePlayback(false), 10000);
+      window._lact = Date.now();
+      resumeTimer = setInterval(() => {
+        window._lact = Date.now();
+        savePlayback(false);
+      }, 10000);
     }
   };
   for (const type of ['playing', 'pause', 'seeked']) {
@@ -293,4 +297,37 @@
       document.addEventListener(type, trySeek, true);
     }
   }
+  // Auto-dismiss "Are you still watching?" prompts on both YouTube and YouTube Music.
+  // Only single-button idle prompts are clicked, never confirmation dialogs with a Cancel button.
+  const dismissStillWatching = () => {
+    const ytm = document.querySelector('ytmusic-you-there-renderer');
+    if (ytm && ytm.offsetParent !== null) {
+      const btn = ytm.querySelector('yt-button-renderer button, #confirm-button button, button');
+      if (btn) {
+        btn.click();
+        return;
+      }
+    }
+    const dlg = document.querySelector('ytd-popup-container tp-yt-paper-dialog:not([aria-hidden="true"]) yt-confirm-dialog-renderer');
+    if (dlg && dlg.offsetParent !== null) {
+      const cancel = dlg.querySelector('#cancel-button');
+      const hasCancel = cancel && !cancel.hidden && cancel.offsetParent !== null && cancel.textContent.trim().length > 0;
+      const confirm = dlg.querySelector('#confirm-button button, #confirm-button');
+      if (!hasCancel && confirm) {
+        confirm.click();
+      }
+    }
+  };
+  const watchPopups = () => {
+    const popup = document.querySelector('ytmusic-popup-container, ytd-popup-container');
+    if (!popup) return false;
+    new MutationObserver(dismissStillWatching).observe(popup, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-hidden', 'style'] });
+    dismissStillWatching();
+    return true;
+  };
+  addEventListener('DOMContentLoaded', () => {
+    if (watchPopups()) return;
+    const o = new MutationObserver(() => watchPopups() && o.disconnect());
+    o.observe(document.documentElement, { childList: true, subtree: true });
+  });
 })();
