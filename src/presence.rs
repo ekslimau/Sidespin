@@ -106,8 +106,9 @@ fn read_reply(pipe: &mut (impl Read + Write)) -> io::Result<()> {
 pub fn activity(v: &Value) -> Option<Value> {
     let title = text(&v["title"])?;
     let music = v["music"].as_bool()?;
-    // Types: 2 is "Listening to", 3 is "Watching". Display type 2 puts the title in the member list.
-    let mut a = json!({ "type": if music { 2 } else { 3 }, "status_display_type": 2, "details": title });
+    // Type 2 is "Listening to". Videos use it too: Serein shows it beside a game, while "Watching" (3) replaces the game.
+    // Display type 2 puts the title in the member list.
+    let mut a = json!({ "type": 2, "status_display_type": 2, "details": title });
     if let Some(artist) = text(&v["artist"]) {
         a["state"] = artist.into();
     }
@@ -160,7 +161,7 @@ mod tests {
         assert_eq!(a["state"].as_str().unwrap().chars().count(), 2);
 
         let live = activity(&json!({ "music": false, "title": "Live", "start": 1000, "end": null, "art": "http://x/a.jpg" })).unwrap();
-        assert!(live["type"] == 3 && live["timestamps"].get("end").is_none() && live.get("assets").is_none());
+        assert!(live["type"] == 2 && live["timestamps"].get("end").is_none() && live.get("assets").is_none());
         assert!(activity(&Value::Null).is_none() && activity(&json!({ "music": true })).is_none());
     }
 
