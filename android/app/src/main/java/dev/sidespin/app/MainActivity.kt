@@ -40,6 +40,7 @@ class MainActivity : WryActivity() {
         TopBar(
             this,
             open = { music -> PlayerService.webView?.loadUrl(if (music) "https://music.youtube.com/" else "https://m.youtube.com/") },
+            stats = { PlayerService.webView?.evaluateJavascript("window.__ytrOpenStats?.()", null) },
             settings = { showSettings(settings) { bar.show(look = settings.look); sendSettings(); sendSaver() } },
         )
     }
@@ -99,7 +100,11 @@ class MainActivity : WryActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val web = PlayerService.webView
-                if (screen.active) screen.onHideCustomView() else if (web != null && web.canGoBack()) web.goBack() else moveTaskToBack(true)
+                if (screen.active) return screen.onHideCustomView()
+                if (web == null) { moveTaskToBack(true); return }
+                web.evaluateJavascript("window.__ytrCloseStats?.()") { closed ->
+                    if (closed != "true") if (web.canGoBack()) web.goBack() else moveTaskToBack(true)
+                }
             }
         })
     }
@@ -116,6 +121,8 @@ class MainActivity : WryActivity() {
                     if (it.has("hello")) {
                         sendSettings()
                         sendSaver()
+                    } else if (it.has("genres")) {
+                        settings.genres = it.optBoolean("genres")
                     } else {
                         PlayerService.onReport(this, it)
                     }

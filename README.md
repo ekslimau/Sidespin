@@ -121,7 +121,7 @@ Sign-in data and cache are stored in `%LOCALAPPDATA%\YouTubeRingan`. The folder 
 | [`src/youtube.js`](src/youtube.js) | Seasonal look |
 | [`src/fonts.js`](src/fonts.js) | Fonts of Record Shop and Seasonal |
 | [`src/lyrics.js`](src/lyrics.js), [`src/lyrics.rs`](src/lyrics.rs) | Lyrics that follow the song |
-| [`src/stats.rs`](src/stats.rs), [`src/genres.rs`](src/genres.rs) | Your Stats, and the genres of artists |
+| [`src/stats.rs`](src/stats.rs), [`src/stats.js`](src/stats.js), [`src/genres.rs`](src/genres.rs) | Your Stats, and the genres of artists |
 | [`src/autoplay.js`](src/autoplay.js) | Autoplay list sorted by what you finish and skip |
 | [`src/comments.js`](src/comments.js) | Comments at their moment in the song |
 | [`tests/pages.mjs`](tests/pages.mjs) | Check of the autoplay order and comment times, run with `node tests/pages.mjs` |

@@ -45,12 +45,22 @@ class Settings(context: Context) {
         get() = store.getBoolean("lyrics", false)
         set(value) = store.edit().putBoolean("lyrics", value).apply()
 
+    var statsEnabled: Boolean
+        get() = store.getBoolean("statsEnabled", true)
+        set(value) = store.edit().putBoolean("statsEnabled", value).apply()
+
+    /** Off until the user asks for it, because artist names are sent to the iTunes catalog. */
+    var genres: Boolean
+        get() = store.getBoolean("genres", false)
+        set(value) = store.edit().putBoolean("genres", value).apply()
+
     /** At most 720p on a network that the user pays for by the megabyte. */
     var saveData: Boolean
         get() = store.getBoolean("saveData", true)
         set(value) = store.edit().putBoolean("saveData", value).apply()
 
-    fun json() = JSONObject().put("look", look.id).put("syncedLyrics", lyrics).toString()
+    fun json() = JSONObject().put("look", look.id).put("syncedLyrics", lyrics)
+        .put("statsEnabled", statsEnabled).put("genres", genres).toString()
 }
 
 private fun Context.dp(n: Int) = (n * resources.displayMetrics.density).toInt()
@@ -63,16 +73,12 @@ private fun Context.box(color: Int, radius: Int) = GradientDrawable().apply {
 private fun Context.pressable(color: Int, look: Look) =
     RippleDrawable(ColorStateList.valueOf(look.text and 0x33ffffff), box(color, look.radius), box(Color.WHITE, look.radius))
 
-/** The switch between the two services and the button for the settings. */
-class TopBar(private val activity: Activity, open: (music: Boolean) -> Unit, settings: () -> Unit) : LinearLayout(activity) {
+/** The switch between the two services and the buttons for the stats and the settings. */
+class TopBar(private val activity: Activity, open: (music: Boolean) -> Unit, stats: () -> Unit, settings: () -> Unit) : LinearLayout(activity) {
     private val youtube = tab("YouTube") { open(false) }
     private val musicTab = tab("Music") { open(true) }
     private val tabs = LinearLayout(activity)
-    private val more = ImageButton(activity).apply {
-        setImageResource(R.drawable.look)
-        contentDescription = "Look, lyrics and data"
-        setOnClickListener { settings() }
-    }
+    private val buttons = listOf(button(R.drawable.stats, "Your Stats", stats), button(R.drawable.look, "Look, lyrics and data", settings))
     private val plank = View(activity)
     private var music = true
     private var look = Look.STORE
@@ -85,9 +91,15 @@ class TopBar(private val activity: Activity, open: (music: Boolean) -> Unit, set
         val row = LinearLayout(activity)
         row.setPadding(activity.dp(8), 0, activity.dp(8), 0)
         row.addView(tabs, LayoutParams(0, WRAP_CONTENT, 1f))
-        row.addView(more, LayoutParams(activity.dp(48), activity.dp(48)))
+        for (b in buttons) row.addView(b, LayoutParams(activity.dp(48), activity.dp(48)))
         addView(row)
         addView(plank, LayoutParams(MATCH_PARENT, activity.dp(7)))
+    }
+
+    private fun button(icon: Int, label: String, action: () -> Unit) = ImageButton(activity).apply {
+        setImageResource(icon)
+        contentDescription = label
+        setOnClickListener { action() }
     }
 
     private fun tab(label: String, action: () -> Unit) = TextView(activity).apply {
@@ -109,8 +121,10 @@ class TopBar(private val activity: Activity, open: (music: Boolean) -> Unit, set
             // The coloured part is lower than the area that takes the touch.
             view.background = android.graphics.drawable.InsetDrawable(activity.pressable(if (on) look.accent else Color.TRANSPARENT, look), activity.dp(3), activity.dp(5), activity.dp(3), activity.dp(5))
         }
-        more.background = activity.pressable(Color.TRANSPARENT, look)
-        more.imageTintList = ColorStateList.valueOf(look.text)
+        for (b in buttons) {
+            b.background = activity.pressable(Color.TRANSPARENT, look)
+            b.imageTintList = ColorStateList.valueOf(look.text)
+        }
         // The shelf of the Record Shop, as under the top bar on the desktop.
         plank.visibility = if (look == Look.STORE) VISIBLE else GONE
         plank.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xffb8713f.toInt(), 0xff7c4422.toInt(), 0xff4f2812.toInt()))
@@ -180,6 +194,8 @@ fun Activity.showSettings(settings: Settings, changed: () -> Unit) {
         }
     }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
     toggle("Synced lyrics from lrclib.net", settings.lyrics) { settings.lyrics = it }
+    toggle("Track listening stats", settings.statsEnabled) { settings.statsEnabled = it }
+    toggle("Find music genres (iTunes)", settings.genres) { settings.genres = it }
     toggle("Up to 720p on mobile data", settings.saveData) { settings.saveData = it }
     dialog.setContentView(android.widget.ScrollView(this).apply { addView(panel) })
     dialog.window?.apply {

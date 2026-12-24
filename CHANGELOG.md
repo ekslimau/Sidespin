@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Android: Your Stats, with the same songs, artists, genres, and records as on the PC. The chart button in the top bar opens it.
+
+### Fixed
+- Android: YouTube Music no longer shows "Open App".
+
 ## 0.5.1 (24 December 2026)
 
 ### Changed

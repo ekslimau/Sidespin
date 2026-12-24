@@ -2,16 +2,21 @@
 //! Playback in the background and its notification live in PlayerService.kt.
 #![cfg(target_os = "android")]
 
+#[path = "../../src/genres.rs"]
+mod genres;
 #[path = "../../src/links.rs"]
 mod links;
 #[path = "../../src/lyrics.rs"]
 mod lyrics;
 #[path = "../../src/shields.rs"]
 mod shields;
+#[path = "../../src/stats.rs"]
+mod stats;
 
 use serde_json::{Value, json};
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use tao::event::Event;
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::window::WindowBuilder;
@@ -22,6 +27,9 @@ const MUSIC: &str = "https://music.youtube.com/";
 enum UserEvent {
     External(String),
     Navigate(String),
+    /// The numbers for Your Stats, as JSON.
+    Stats(String),
+    Genres(Vec<(String, String)>),
     Lyrics { id: String, lrc: Option<String>, plain: Option<String> },
 }
 
@@ -46,6 +54,33 @@ fn save_resume(v: &Value) {
     let r = &v["resume"];
     if let Some(url) = r["url"].as_str().and_then(|u| links::build_resume_url(u, 0)) {
         let _ = std::fs::write(resume_path(), json!({ "url": url, "pos": r["pos"].as_u64().unwrap_or(0) }).to_string());
+    }
+}
+
+/// Android ends the app without a warning, so what is playing is written once a minute.
+const STATS_SAVE_SECS: u64 = 60;
+
+/// Works right where the message arrives: the event loop may be asleep while the app is hidden.
+fn on_stats_message(m: &Value, stats: &mut stats::Stats, saved_at: &mut u64, proxy: &tao::event_loop::EventLoopProxy<UserEvent>) {
+    let now = stats::now_unix();
+    if let Some(playing) = m.get("playing") {
+        stats.on_report(playing, true, now);
+    } else if m.get("resume").is_some() {
+        stats.settle_active(now);
+        if now.saturating_sub(*saved_at) >= STATS_SAVE_SECS {
+            *saved_at = now;
+            stats.flush(now);
+        }
+    }
+    if m.get("clearStats").is_some() {
+        stats.clear();
+    }
+    if m.get("getStats").is_some() || m.get("clearStats").is_some() {
+        let _ = proxy.send_event(UserEvent::Stats(stats.summary_json(now).to_string()));
+        // The page only asks while the user has the genres switched on.
+        if m["genres"] == true {
+            genres::lookup_async(stats.artists_without_genre(), proxy.clone());
+        }
     }
 }
 
@@ -83,7 +118,11 @@ fn start() {
         include_str!("../../src/home.js"),
         include_str!("../../src/lyrics.js"),
         include_str!("looks.js"),
+        include_str!("../../src/stats.js"),
+        include_str!("stats.js"),
     );
+    let stats = Arc::new(Mutex::new((stats::Stats::load(), 0)));
+    let page_stats = stats.clone();
     let webview = WebViewBuilder::new()
         .with_background_color((15, 15, 15, 255))
         .with_devtools(cfg!(debug_assertions))
@@ -95,6 +134,10 @@ fn start() {
             if req.uri().host().is_some_and(|h| h.ends_with(".youtube.com")) {
                 let m: Value = serde_json::from_str(req.body()).unwrap_or_default();
                 save_resume(&m);
+                if let Ok(mut s) = page_stats.lock() {
+                    let (stats, saved_at) = &mut *s;
+                    on_stats_message(&m, stats, saved_at, &p_ipc);
+                }
                 // The page only asks while the user has the lyrics switched on.
                 if m["lyrics"].is_object() {
                     lyrics::lookup_async(&m["lyrics"], p_ipc.clone());
@@ -125,6 +168,16 @@ fn start() {
             }
             Event::UserEvent(UserEvent::Lyrics { id, lrc, plain }) => {
                 let _ = webview.evaluate_script(&format!("window.__ytrLyrics?.({},{},{})", json!(id), json!(lrc), json!(plain)));
+            }
+            Event::UserEvent(UserEvent::Stats(summary)) => {
+                let _ = webview.evaluate_script(&format!("window.__ytrStats?.({summary})"));
+            }
+            Event::UserEvent(UserEvent::Genres(found)) => {
+                if let Ok(mut s) = stats.lock() {
+                    s.0.set_genres(found);
+                    let summary = s.0.summary_json(stats::now_unix());
+                    let _ = webview.evaluate_script(&format!("window.__ytrStats?.({summary})"));
+                }
             }
             Event::UserEvent(UserEvent::External(url)) => webview.handle().exec(move |env, activity, _| {
                 if let Ok(url) = env.new_string(url) {

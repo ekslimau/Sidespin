@@ -217,6 +217,7 @@ fn main() {
         .with_initialization_script_for_main_only(include_str!("lyrics.js"), true)
         .with_initialization_script_for_main_only(include_str!("autoplay.js"), true)
         .with_initialization_script_for_main_only(include_str!("comments.js"), true)
+        .with_initialization_script_for_main_only(include_str!("stats.js"), true)
         .with_initialization_script_for_main_only(include_str!("ui.js"), true)
         .with_initialization_script_for_main_only(shields::page_script(), true)
         .with_document_title_changed_handler(move |t| {
