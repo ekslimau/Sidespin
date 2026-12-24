@@ -6,7 +6,7 @@
 
 **YouTube and YouTube Music in one lightweight Windows app, built to run next to your game.**
 
-[Get started](#get-started) · [Performance](#performance) · [What changed](#what-changed-from-brave-rust) · [Credits](#credits)
+[Get started](#get-started) · [Performance](#performance) · [Credits](#credits)
 
 <img src="docs/youtube-music.png" alt="YouTube Music open in YouTube Player" width="820" height="549">
 
@@ -66,31 +66,6 @@ Version 0.1.0, which still dropped hidden video to 144p, measured on 23 December
 
 The raw data is in [`benchmarks/results.csv`](benchmarks/results.csv), and [`benchmarks/`](benchmarks/README.md) explains how to repeat the test.
 
-## What changed from Brave Rust
-
-This project started as [brave-rust](https://github.com/normal88/brave-rust) by [normal88](https://github.com/normal88), a Brave-style browser written in Rust. We turned the full browser into a dedicated player, and `src/` went from 9,770 lines to 1,364.
-
-```mermaid
-flowchart LR
-    A["brave-rust 0.3.0<br/>full browser"] --> B["Removed<br/>tabs, toolbar, bookmarks,<br/>history, downloads"]
-    A --> C["Changed<br/>ad blocker,<br/>window, links"]
-    B --> D["YouTube Player"]
-    C --> D
-    E["Added<br/>saver mode,<br/>no AV1"] --> D
-```
-
-| Area | Original Brave Rust | YouTube Player |
-|---|---|---|
-| **Pages** | One web page per tab, plus one for the toolbar | A single page |
-| **Interface** | Custom tabs, address bar, and panels | A standard Windows window |
-| **Browser features** | Bookmarks, history, downloads, Brave import | Removed |
-| **Ad blocker** | 31 filter lists, engine kept in memory | 7 lists, YouTube rules only, engine released once the rules are built |
-| **Network checks** | Every request goes through the app | Only 6 ad and tracker hosts |
-| **When hidden** | No special handling | Stops drawing, lowers memory use |
-| **Video codec** | Whatever YouTube picks, including AV1 | AV1 is refused so the GPU can decode VP9 or H.264 |
-| **JavaScript** | Default settings | V8 tuned for a smaller heap |
-| **Outside links** | Open in a new tab | Open in your default browser |
-
 ## Get started
 
 **[Download the installer](https://github.com/ekslimau/YouTube-Player/releases/latest)** for Windows 10 or 11 (64-bit). It adds a desktop icon and needs no administrator rights. The installer is not code-signed, so Windows SmartScreen may show a warning.
@@ -130,7 +105,7 @@ Sign-in data and cache are stored in `%LOCALAPPDATA%\YouTubeRingan`.
 | [`src/home.js`](src/home.js) | YouTube Music banner, playlist covers, and the panel with the current song |
 | [`src/settings.rs`](src/settings.rs) | Checks and saves the settings |
 | [`src/presence.rs`](src/presence.rs) | Discord status |
-| [`tools/build-resources.mjs`](tools/build-resources.mjs) | Rebuilds `assets/resources.json`, from Brave Rust |
+| [`tools/build-resources.mjs`](tools/build-resources.mjs) | Rebuilds `assets/resources.json` |
 | [`installer/`](installer/youtube-player.iss) | Windows installer script |
 | [`benchmarks/`](benchmarks/README.md) | Performance script and results |
 
@@ -138,7 +113,6 @@ Changes are listed in the [changelog](CHANGELOG.md).
 
 ## Credits
 
-- **[brave-rust](https://github.com/normal88/brave-rust)** by [normal88](https://github.com/normal88): the original project modified here, from commit [`e825138`](https://github.com/normal88/brave-rust/commit/e825138). It was published without a license, so rights to the original code remain with its author.
 - **[adblock-rust](https://github.com/brave/adblock-rust)** by Brave: the ad blocking engine.
 - **[uBlock Origin](https://github.com/gorhill/uBlock)** and **[EasyList](https://easylist.to)**: scriptlets and filter rules.
 - **[wry](https://github.com/tauri-apps/wry)** and **[tao](https://github.com/tauri-apps/tao)** by Tauri: the window and WebView2 bindings.
