@@ -2,8 +2,11 @@ package dev.sidespin.app
 
 import android.app.ActivityManager
 import android.content.Context
+import android.net.TrafficStats
 import android.os.BatteryManager
 import android.os.Build
+import android.os.PowerManager
+import android.os.Process
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -28,9 +31,14 @@ object AppLog {
 
     fun read(): String = runCatching { file.readText() }.getOrDefault("")
 
+    /** With the data this app received since the phone started, so two lines give the cost of the time between them. */
     fun battery(): String {
-        val level = app.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        return "battery $level%"
+        val battery = app.getSystemService(BatteryManager::class.java)
+        val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val charge = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER) / 1000
+        val screen = if (app.getSystemService(PowerManager::class.java).isInteractive) "on" else "off"
+        val received = TrafficStats.getUidRxBytes(Process.myUid()) / 1_000_000
+        return "battery $level% ($charge mAh${if (battery.isCharging) ", charging" else ""}), screen $screen, received $received MB"
     }
 
     /** Why Android ended the app last time: a crash, low memory, or the phone maker's battery saver. */

@@ -4,6 +4,8 @@
 
 ### Added
 - Android: Your Stats, with the same songs, artists, genres, and records as on the PC. The chart button in the top bar opens it.
+- Windows: an Update button in the top bar downloads and installs a new version, and then opens it.
+- Android: Sidespin tells you when a new version is out and offers the download.
 
 ### Fixed
 - Android: YouTube Music no longer shows "Open App".

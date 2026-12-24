@@ -41,7 +41,7 @@ class MainActivity : WryActivity() {
             this,
             open = { music -> PlayerService.webView?.loadUrl(if (music) "https://music.youtube.com/" else "https://m.youtube.com/") },
             stats = { PlayerService.webView?.evaluateJavascript("window.__ytrOpenStats?.()", null) },
-            settings = { showSettings(settings) { bar.show(look = settings.look); sendSettings(); sendSaver() } },
+            settings = { showSettings(settings, update) { bar.show(look = settings.look); sendSettings(); sendSaver() } },
         )
     }
 
@@ -192,6 +192,20 @@ class MainActivity : WryActivity() {
         val page = if (host.startsWith("accounts.")) host + url.path else host
         if (page != lastPage) AppLog.add("page: $page")
         lastPage = page
+    }
+
+    private var update: Update? = null
+
+    /** Called from Rust when GitHub has a newer version. Each version asks once, and then stays in the settings. */
+    @Suppress("unused")
+    fun updateAvailable(version: String, file: String) = runOnUiThread {
+        val found = Update(version) { openExternal(file) }
+        update = found
+        AppLog.add("version $version is available")
+        if (settings.askedVersion != version && PlayerService.visible && !screen.active) {
+            settings.askedVersion = version
+            showUpdate(settings.look, found)
+        }
     }
 
     /** Called from Rust for links that leave YouTube. */

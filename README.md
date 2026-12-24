@@ -88,7 +88,9 @@ Both apps are on the **[download page](https://github.com/ekslimau/Sidespin/rele
 
 **Windows 10 or 11 (64-bit):** run `Sidespin-Setup.exe`. It adds a desktop icon and needs no administrator rights. The installer is not code-signed, so Windows SmartScreen may show a warning.
 
-**Android 8 or newer (64-bit ARM):** open `Sidespin.apk` on the phone and allow the install when Android asks. The app is not on Google Play and does not update itself.
+**Android 8 or newer (64-bit ARM):** open `Sidespin.apk` on the phone and allow the install when Android asks. The app is not on Google Play.
+
+**Updates:** both apps look for a new version on GitHub at the start and once a day. On Windows, the Update button downloads and installs it. On Android, Sidespin offers the download, and you open the file as you did the first time.
 
 ### Build it yourself
 

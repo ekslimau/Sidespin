@@ -54,6 +54,8 @@ pub enum UserEvent {
     ToggleDiscord,
     Page(String),
     Update(update::Release),
+    /// Whether the installer of the new version is running.
+    UpdateStarted(bool),
     Sponsor { video_id: String, segments: Option<Vec<sponsor::Segment>> },
     Lyrics { id: String, lrc: Option<String>, plain: Option<String> },
     Genres(Vec<(String, String)>),
@@ -254,7 +256,7 @@ fn main() {
 
     let mut discord = settings.borrow().discord.then(presence::start);
     let mut stats = stats::Stats::load();
-    let mut latest_update: Option<Value> = None;
+    let mut latest_update: Option<update::Release> = None;
     update::check_async(event_loop.create_proxy());
     let mut tray_icon = if std::env::var_os("YTRINGAN_DATA").is_none() {
         tray::Tray::new(hwnd, event_loop.create_proxy(), APP_NAME)
@@ -350,8 +352,8 @@ fn main() {
                         let _ = std::fs::remove_file(custom_bg_path());
                     }
                 }
-                if let Some(url) = m["openUpdate"].as_str().filter(|u| update::is_valid_release_url(u)) {
-                    player::open_external(url);
+                if let (true, Some(release)) = (m.get("installUpdate").is_some(), &latest_update) {
+                    update::install_async(release.clone(), event_loop_proxy.clone());
                 }
                 if m.get("settings").is_some() || m.get("set").is_some() {
                     change(&settings, &m["set"], &window, &webview, &mut discord);
@@ -361,15 +363,27 @@ fn main() {
                     if m.get("settings").is_some() {
                         send_custom_bg(&webview);
                     }
-                    if let Some(info) = &latest_update {
-                        let _ = webview.evaluate_script(&format!("window.__ytrUpdate?.({info})"));
+                    if let Some(release) = &latest_update {
+                        let _ = webview.evaluate_script(&format!("window.__ytrUpdate?.({})", json!(release.version)));
                     }
                 }
             }
             Event::UserEvent(UserEvent::Update(rel)) => {
-                let info = json!({ "version": rel.version, "url": rel.url });
-                let _ = webview.evaluate_script(&format!("window.__ytrUpdate?.({info})"));
-                latest_update = Some(info);
+                let _ = webview.evaluate_script(&format!("window.__ytrUpdate?.({})", json!(rel.version)));
+                latest_update = Some(rel);
+            }
+            Event::UserEvent(UserEvent::UpdateStarted(true)) => {
+                tray_icon = None;
+                stats.flush(stats::now_unix());
+                *control_flow = ControlFlow::Exit;
+                return;
+            }
+            Event::UserEvent(UserEvent::UpdateStarted(false)) => {
+                // Offline, or blocked by the antivirus: the page of the release still lets the user do it by hand.
+                if let Some(release) = &latest_update {
+                    player::open_external(&release.url);
+                    let _ = webview.evaluate_script(&format!("window.__ytrUpdate?.({})", json!(release.version)));
+                }
             }
             Event::UserEvent(UserEvent::Sponsor { video_id, segments }) => {
                 if let (Ok(id_json), Ok(segs_json)) = (serde_json::to_string(&video_id), serde_json::to_string(&segments)) {

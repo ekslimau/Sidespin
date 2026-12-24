@@ -35,6 +35,7 @@
       border-radius: 12px; background: var(--soft); border: 1px solid var(--accent, #d92b3a); }
     .update[hidden] { display: none; }
     .update-actions { display: flex; gap: 8px; flex: none; }
+    .btn-primary[hidden] { display: none; } .btn-primary:disabled { opacity: .7; cursor: default; }
     .btn-secondary { height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); }
     .btn-secondary:hover { background: var(--soft); }
     .inline { display: inline-flex; align-items: center; gap: 8px; }
@@ -57,8 +58,8 @@
     vk >= 112 && vk <= 135 ? 'F' + (vk - 111) : NAMES[vk] ?? String.fromCharCode(vk)].filter(Boolean).join(' + ');
 
   let host, dialog;
-  let genres, theme, discord, closeToTray, sponsorBlock, syncedLyrics, freshAutoplay, timedComments, smoothFade, audioQuality, highOpt, dynamicColor, season, bgDim, bgClear, statsEnabled, note, settings, recording, gear, updateBanner, updateText, updateInfo, customBgData, shownBg = '';
-  const boxes = {};
+  let genres, theme, discord, closeToTray, sponsorBlock, syncedLyrics, freshAutoplay, timedComments, smoothFade, audioQuality, highOpt, dynamicColor, season, bgDim, bgClear, statsEnabled, note, settings, recording, gear, updateBanner, updateText, update, customBgData, shownBg = '';
+  const boxes = {}, updateButtons = [];
   const bgSheet = new CSSStyleSheet();
   document.adoptedStyleSheets.push(bgSheet);
   const BG_RE = /^data:image\/(?:webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/;
@@ -224,12 +225,22 @@
       return el('div', { className: 'row' }, el('span', {}, text), boxes[name]);
     });
     updateText = el('span', {});
+    const updateButton = () => {
+      const b = el('button', { type: 'button', className: 'btn-primary', onclick: () => {
+        send({ installUpdate: true });
+        for (const other of updateButtons) other.disabled = true;
+        for (const other of updateButtons) other.textContent = 'Updating';
+      } }, 'Update');
+      updateButtons.push(b);
+      return b;
+    };
+    const barUpdate = updateButton();
     updateBanner = el('div', { className: 'update', hidden: true, role: 'region', 'aria-label': 'Update available' },
       updateText,
       el('div', { className: 'update-actions' },
-        el('button', { type: 'button', className: 'btn-primary', onclick: () => updateInfo && send({ openUpdate: updateInfo.url }) }, 'Download'),
+        updateButton(),
         el('button', { type: 'button', className: 'btn-secondary', onclick: () => {
-          if (updateInfo) localStorage.setItem('ytr-dismissed-update', updateInfo.version);
+          if (update) localStorage.setItem('ytr-dismissed-update', update);
           renderUpdate();
         } }, 'Later')));
     dialog = el('dialog', { 'aria-label': 'Settings', onclose: () => record(null) },
@@ -272,6 +283,7 @@
     root.append(
       el('div', { className: 'switch', role: 'group', 'aria-label': 'Service' },
         service('youtube', 'Open YouTube', PLAY, !music), service('music', 'Open YouTube Music', NOTE, music)),
+      barUpdate,
       statsBtn,
       gear,
       dialog,
@@ -369,16 +381,21 @@
   };
   const renderUpdate = () => {
     if (!gear || !updateBanner) return;
-    const active = updateInfo && localStorage.getItem('ytr-dismissed-update') !== updateInfo.version;
+    const active = update && localStorage.getItem('ytr-dismissed-update') !== update;
     gear.toggleAttribute('data-update', !!active);
-    const labelText = active ? `Player settings (version ${updateInfo.version} available)` : 'Player settings';
+    const labelText = active ? `Player settings (version ${update} available)` : 'Player settings';
     gear.title = labelText;
     gear.setAttribute('aria-label', labelText);
-    updateBanner.hidden = !active;
-    if (active) updateText.textContent = `Version ${updateInfo.version} is available`;
+    updateBanner.hidden = updateButtons[0].hidden = !active;
+    updateButtons[0].title = `Version ${update} is available. The app restarts by itself.`;
+    updateText.textContent = `Version ${update} is available`;
   };
-  window.__ytrUpdate = (info) => {
-    updateInfo = info;
+  window.__ytrUpdate = (version) => {
+    update = version;
+    for (const b of updateButtons) {
+      b.disabled = false;
+      b.textContent = 'Update';
+    }
     renderUpdate();
   };
   window.__ytrCustomBg = (dataUrl) => {

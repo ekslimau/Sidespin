@@ -12,6 +12,8 @@ mod lyrics;
 mod shields;
 #[path = "../../src/stats.rs"]
 mod stats;
+#[path = "../../src/update.rs"]
+mod update;
 
 use serde_json::{Value, json};
 use std::io::Write;
@@ -30,6 +32,7 @@ enum UserEvent {
     /// The numbers for Your Stats, as JSON.
     Stats(String),
     Genres(Vec<(String, String)>),
+    Update(update::Release),
     Lyrics { id: String, lrc: Option<String>, plain: Option<String> },
 }
 
@@ -121,6 +124,7 @@ fn start() {
         include_str!("../../src/stats.js"),
         include_str!("stats.js"),
     );
+    update::check_async(event_loop.create_proxy());
     let stats = Arc::new(Mutex::new((stats::Stats::load(), 0)));
     let page_stats = stats.clone();
     let webview = WebViewBuilder::new()
@@ -179,6 +183,11 @@ fn start() {
                     let _ = webview.evaluate_script(&format!("window.__ytrStats?.({summary})"));
                 }
             }
+            Event::UserEvent(UserEvent::Update(release)) => webview.handle().exec(move |env, activity, _| {
+                if let (Ok(version), Ok(file)) = (env.new_string(release.version), env.new_string(release.file)) {
+                    let _ = env.call_method(activity, "updateAvailable", "(Ljava/lang/String;Ljava/lang/String;)V", &[(&version).into(), (&file).into()]);
+                }
+            }),
             Event::UserEvent(UserEvent::External(url)) => webview.handle().exec(move |env, activity, _| {
                 if let Ok(url) = env.new_string(url) {
                     let _ = env.call_method(activity, "openExternal", "(Ljava/lang/String;)V", &[(&url).into()]);

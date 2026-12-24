@@ -54,6 +54,11 @@ class Settings(context: Context) {
         get() = store.getBoolean("genres", false)
         set(value) = store.edit().putBoolean("genres", value).apply()
 
+    /** The last version that the user was asked about. */
+    var askedVersion: String?
+        get() = store.getString("askedVersion", null)
+        set(value) = store.edit().putString("askedVersion", value).apply()
+
     /** At most 720p on a network that the user pays for by the megabyte. */
     var saveData: Boolean
         get() = store.getBoolean("saveData", true)
@@ -136,20 +141,59 @@ class TopBar(private val activity: Activity, open: (music: Boolean) -> Unit, sta
     }
 }
 
+/** A newer version. The browser downloads it, and Android asks before it installs. */
+class Update(val version: String, val download: () -> Unit)
+
+private fun Activity.panel(look: Look) = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    background = box(look.bar, 16)
+    setPadding(dp(16), dp(20), dp(16), dp(24))
+}
+
+private fun Activity.label(value: String, size: Float, look: Look) = TextView(this).apply {
+    text = value
+    textSize = size
+    typeface = Typeface.DEFAULT_BOLD
+    setTextColor(look.text)
+}
+
+private fun Activity.button(value: String, look: Look, main: Boolean, action: () -> Unit) = label(value, 17f, look).apply {
+    gravity = Gravity.CENTER
+    minHeight = dp(52)
+    background = pressable(if (main) look.accent else look.field, look)
+    if (main) setTextColor(look.onAccent)
+    setOnClickListener { action() }
+}
+
+private fun Dialog.showAtBottom(panel: View) {
+    setContentView(android.widget.ScrollView(context).apply { addView(panel) })
+    window?.apply {
+        setBackgroundDrawableResource(android.R.color.transparent)
+        setGravity(Gravity.BOTTOM)
+        setLayout(MATCH_PARENT, WRAP_CONTENT)
+    }
+    show()
+}
+
+fun Activity.showUpdate(look: Look, update: Update) {
+    val dialog = Dialog(this)
+    val panel = panel(look)
+    val gap = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) }
+    panel.addView(label("Sidespin ${update.version} is here", 22f, look).apply { setPadding(dp(8), 0, 0, dp(6)) })
+    panel.addView(label("Your settings, stats and sign-in stay as they are.", 16f, look).apply { setPadding(dp(8), 0, 0, dp(12)) })
+    panel.addView(button("Download", look, main = true) { dialog.dismiss(); update.download() }, gap)
+    panel.addView(button("Later", look, main = false) { dialog.dismiss() }, gap)
+    dialog.showAtBottom(panel)
+}
+
 /** The looks and the switches, in a panel at the bottom of the screen. */
-fun Activity.showSettings(settings: Settings, changed: () -> Unit) {
+fun Activity.showSettings(settings: Settings, update: Update?, changed: () -> Unit) {
     val look = settings.look
     val dialog = Dialog(this)
-    val panel = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        background = box(look.bar, 16)
-        setPadding(dp(16), dp(20), dp(16), dp(24))
-    }
-    fun label(value: String, size: Float) = TextView(this).apply {
-        text = value
-        textSize = size
-        typeface = Typeface.DEFAULT_BOLD
-        setTextColor(look.text)
+    val panel = panel(look)
+    fun label(value: String, size: Float) = label(value, size, look)
+    if (update != null) {
+        panel.addView(button("Download version ${update.version}", look, main = true) { dialog.dismiss(); update.download() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(16) })
     }
     panel.addView(label("Look", 22f).apply { setPadding(dp(8), 0, 0, dp(10)) })
     for (choice in Look.entries) {
@@ -197,11 +241,5 @@ fun Activity.showSettings(settings: Settings, changed: () -> Unit) {
     toggle("Track listening stats", settings.statsEnabled) { settings.statsEnabled = it }
     toggle("Find music genres (iTunes)", settings.genres) { settings.genres = it }
     toggle("Up to 720p on mobile data", settings.saveData) { settings.saveData = it }
-    dialog.setContentView(android.widget.ScrollView(this).apply { addView(panel) })
-    dialog.window?.apply {
-        setBackgroundDrawableResource(android.R.color.transparent)
-        setGravity(Gravity.BOTTOM)
-        setLayout(MATCH_PARENT, WRAP_CONTENT)
-    }
-    dialog.show()
+    dialog.showAtBottom(panel)
 }

@@ -8,6 +8,9 @@ plugins {
 // The release key stays outside the repository. Without it, the APK is signed with the local debug key.
 val signing = file(System.getenv("SIDESPIN_SIGNING") ?: "${System.getProperty("user.home")}/android-tools/sidespin-signing/signing.properties")
 
+// One version for both halves: the update check in Rust compares it with the releases.
+val version = Regex("""(?m)^version = "(.+)"""").find(file("../Cargo.toml").readText())!!.groupValues[1]
+
 android {
     namespace = "dev.sidespin.app"
     compileSdk = 35
@@ -16,7 +19,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = 9
-        versionName = "0.5.1"
+        versionName = version
         ndk { abiFilters += "arm64-v8a" }
     }
     buildFeatures { buildConfig = true }
