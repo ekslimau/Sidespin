@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (24 December 2026)
 
 ### Added
 - Android: Your Stats, with the same songs, artists, genres, and records as on the PC. The chart button in the top bar opens it.

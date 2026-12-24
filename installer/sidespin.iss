@@ -4,7 +4,7 @@
 
 #define AppName "Sidespin"
 #define AppExe "sidespin.exe"
-#define AppVersion "0.5.1"
+#define AppVersion "0.6.0"
 
 [Setup]
 ; Never change AppId: Windows uses it to recognise updates.

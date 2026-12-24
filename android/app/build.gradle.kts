@@ -18,7 +18,7 @@ android {
         applicationId = "dev.sidespin.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 9
+        versionCode = 10
         versionName = version
         ndk { abiFilters += "arm64-v8a" }
     }
