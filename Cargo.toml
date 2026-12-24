@@ -1,6 +1,6 @@
 [package]
 name = "sidespin"
-version = "0.6.1"
+version = "0.6.1+1"
 edition = "2024"
 description = "A lightweight YouTube and YouTube Music player for Windows"
 

@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.6.1.1, hotfix (24 December 2026)
 
 ### Changed
 - Synced lyrics go back to the song on every new line, also after you scrolled away or while the mouse is over them, on Windows and Android.
 - In the background, synced lyrics are off: the lyrics of a new song are looked up when you open the app again.
+- The update check understands a fourth number. Versions before this one do not, so they do not offer this hotfix.
 
 ## 0.6.1 (24 December 2026)
 

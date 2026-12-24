@@ -9,7 +9,7 @@ plugins {
 val signing = file(System.getenv("SIDESPIN_SIGNING") ?: "${System.getProperty("user.home")}/android-tools/sidespin-signing/signing.properties")
 
 // One version for both halves: the update check in Rust compares it with the releases.
-val version = Regex("""(?m)^version = "(.+)"""").find(file("../Cargo.toml").readText())!!.groupValues[1]
+val version = Regex("""(?m)^version = "(.+)"""").find(file("../Cargo.toml").readText())!!.groupValues[1].replace('+', '.')
 
 android {
     namespace = "dev.sidespin.app"
@@ -18,7 +18,7 @@ android {
         applicationId = "dev.sidespin.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 12
+        versionCode = 13
         versionName = version
         ndk { abiFilters += "arm64-v8a" }
     }

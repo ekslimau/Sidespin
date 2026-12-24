@@ -1,6 +1,6 @@
 [package]
 name = "sidespin-android"
-version = "0.6.1"
+version = "0.6.1+1"
 edition = "2024"
 description = "Sidespin for Android (prototype)"
 
