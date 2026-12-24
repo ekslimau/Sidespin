@@ -46,7 +46,7 @@
   const follow = () => {
     clearTimeout(timer);
     const v = video();
-    if (!list || !v || document.hidden || !list.offsetParent) return;
+    if (!list || !v || window.__ytrHidden() || !list.offsetParent) return;
     const now = v.currentTime + 0.15;
     const i = lines.findLastIndex((l) => l.at <= now);
     if (i !== current) {
@@ -119,7 +119,7 @@
   // The metadata arrives a moment after the sound.
   const later = () => { setTimeout(ask, 800); follow(); };
   for (const type of ['playing', 'pause', 'seeked', 'ratechange', 'durationchange']) document.addEventListener(type, (e) => e.target === video() && later(), true);
-  document.addEventListener('visibilitychange', follow);
+  window.addEventListener('visibilitychange', follow, true);
   document.addEventListener('click', (e) => e.target.closest?.('tp-yt-paper-tab, .toggle-player-page-button, .middle-controls') && setTimeout(() => { current = -1; follow(); }, 400), true);
   window.__ytrOnPageSettings?.((s) => {
     on = !!s?.syncedLyrics;

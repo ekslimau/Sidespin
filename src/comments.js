@@ -37,7 +37,7 @@
     return found.sort((a, b) => a.at - b.at);
   };
 
-  const open = () => !document.hidden && !!$('ytmusic-player-page[player-page-open]');
+  const open = () => !window.__ytrHidden() && !!$('ytmusic-player-page[player-page-open]');
   const follow = () => {
     clearTimeout(timer);
     const v = video();
@@ -63,7 +63,7 @@
 
   const load = async (tries = 4) => {
     const v = video(), id = $('#movie_player')?.getVideoData?.().video_id;
-    if (!on || !id || id === song || !(v?.duration > 1) || !open()) return;
+    if (!on || !id || id === song || !(v?.duration > 1) || !open() || !document.hasFocus()) return;
     const mine = ++token;
     const known = stored().find(([k]) => k === id);
     if (known) {
@@ -95,6 +95,8 @@
         follow();
         await wait(PAUSE);
         if (mine !== token) return;
+        // Nothing is fetched while a game or another window is in use. Coming back starts the search again.
+        if (!open() || !document.hasFocus()) { song = ''; return; }
       }
       localStorage.setItem('ytr-moments', JSON.stringify([[id, said], ...stored().filter(([k]) => k !== id)].slice(0, KEEP)));
     } catch {
@@ -104,7 +106,8 @@
 
   const later = () => { follow(); setTimeout(load, 1500, 4); };
   for (const type of ['playing', 'pause', 'seeked', 'ratechange']) document.addEventListener(type, (e) => e.target === video() && later(), true);
-  document.addEventListener('visibilitychange', later);
+  window.addEventListener('visibilitychange', later, true);
+  window.addEventListener('focus', later);
   document.addEventListener('click', (e) => e.target.closest?.('.toggle-player-page-button, .middle-controls') && setTimeout(later, 500), true);
   window.__ytrOnPageSettings?.((s) => {
     on = !!s?.timedComments;

@@ -1,5 +1,9 @@
 // Page tweaks that run before YouTube's own scripts.
 (() => {
+  // The shield scripts that run after this one report every page as visible and swallow the event, to keep videos
+  // playing. Our own timers need the truth: this getter, and a capture listener on window, which is ahead of theirs.
+  const isHidden = Object.getOwnPropertyDescriptor(Document.prototype, 'hidden').get;
+  window.__ytrHidden = () => isHidden.call(document);
   if (!location.hostname.endsWith('youtube.com')) return;
 
   // YouTube Music opens a "Leave site?" dialog when Ctrl+1 is pressed while a song plays.
