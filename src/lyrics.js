@@ -1,5 +1,6 @@
 // Lyrics that follow the song, in the Lyrics tab of YouTube Music. Off by default, see lyrics.rs.
-// There is no polling: one timer waits for the next line, and only while the lyrics can be seen.
+// There is no polling: one timer waits for the next line, and only while the lyrics can be seen. In the background
+// nothing runs, and the lyrics of a new song are not looked up before the app is seen again.
 (() => {
   if (location.hostname !== 'music.youtube.com') return;
   const $ = (s) => document.querySelector(s);
@@ -32,7 +33,7 @@
     @media (prefers-reduced-motion: no-preference) { .ytr-lyrics button { transition: transform .35s cubic-bezier(.2, .8, .2, 1), opacity .3s; } }`);
   document.adoptedStyleSheets.push(sheet);
 
-  let on = false, song = '', lines = [], list, current = -1, timer, touched = 0;
+  let on = false, song = '', lines = [], list, current = -1, timer, held = false;
   const still = matchMedia('(prefers-reduced-motion: reduce)');
 
   // "[01:02.50] text", with more than one time when a line repeats.
@@ -41,13 +42,12 @@
     return [...row.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)].map((m) => ({ at: m[1] * 60 + +m[2], text }));
   }).sort((a, b) => a.at - b.at);
 
-  const drop = () => { clearTimeout(timer); $('#side-panel[ytr-own]')?.removeAttribute('ytr-own'); list?.remove(); list = null; lines = []; current = -1; };
+  const drop = () => { clearTimeout(timer); $('#side-panel[ytr-own]')?.removeAttribute('ytr-own'); list?.remove(); list = null; lines = []; current = -1; held = false; };
 
-  // Someone who is reading ahead or tabbing through the lines is left alone. A phone keeps :hover and the focus
-  // on the last line that was touched, so there only the time since the touch counts.
-  const mouse = matchMedia('(hover: hover)');
-  const reading = () => Date.now() - touched < 4000 || (mouse.matches && list.matches(':hover')) || !!list.querySelector(':focus-visible');
-  const touch = () => { touched = Date.now(); };
+  // Each new line brings the list back to the song, also after someone scrolled away. Only a finger on the list
+  // or the keyboard on one of its lines keeps it where it is.
+  const busy = () => held || !!list.querySelector(':focus-visible');
+  const touch = (e) => { held = e.touches.length > 0; };
 
   const follow = (again) => {
     clearTimeout(timer);
@@ -60,7 +60,7 @@
       current = i;
       const row = list.children[i];
       row?.setAttribute('aria-current', 'true');
-      if (row && !reading()) list.scrollTo({ top: row.offsetTop - list.offsetTop - list.clientHeight * 0.4, behavior: still.matches ? 'auto' : 'smooth' });
+      if (row && !busy()) list.scrollTo({ top: row.offsetTop - list.offsetTop - list.clientHeight * 0.4, behavior: still.matches ? 'auto' : 'smooth' });
     }
     const next = lines[i + 1];
     if (next && !v.paused) timer = setTimeout(() => follow(), Math.max(50, (next.at - now) / (v.playbackRate || 1) * 1000));
@@ -98,10 +98,10 @@
       row.type = 'button';
       span.textContent = text || '♪';
       row.append(span);
-      row.onclick = () => { $('#movie_player')?.seekTo?.(at, true); };
+      row.onclick = () => { row.blur(); $('#movie_player')?.seekTo?.(at, true); };
       return row;
     }));
-    list.addEventListener('touchmove', touch, { passive: true });
+    for (const type of ['touchstart', 'touchend', 'touchcancel']) list.addEventListener(type, touch, { passive: true });
     panel.append(list);
     // Runs at once, and each time the tab is opened: until then nothing waits for the next line.
     new ResizeObserver(() => follow(true)).observe(list);
@@ -112,8 +112,9 @@
     if (!on || !meta?.title || !meta.artist || !(v?.duration > 1)) return;
     const id = `${meta.title}\n${meta.artist}\n${Math.round(v.duration)}`;
     if (id === song) return;
-    song = id;
     drop();
+    song = window.__ytrHidden() ? '' : id;
+    if (!song) return;
     // Words that name the upload, not the song.
     const title = meta.title.replace(/\s*[([][^)\]]*\b(official|video|audio|lyrics?|visuali[sz]er|m\/?v|remaster(ed)?|hd|4k)\b[^)\]]*[)\]]/gi, '').trim() || meta.title;
     // Uploads by others are often called "Artist - Song", and a second artist can hide a match.
@@ -126,7 +127,7 @@
   // The metadata arrives a moment after the sound.
   const later = () => { setTimeout(ask, 800); follow(); };
   for (const type of ['playing', 'pause', 'seeked', 'ratechange', 'durationchange']) document.addEventListener(type, (e) => e.target === video() && later(), true);
-  window.addEventListener('visibilitychange', follow, true);
+  window.addEventListener('visibilitychange', () => { ask(); follow(true); }, true);
   document.addEventListener('click', (e) => e.target.closest?.('tp-yt-paper-tab, .toggle-player-page-button, .middle-controls') && setTimeout(() => follow(true), 400), true);
   window.__ytrOnPageSettings?.((s) => {
     on = !!s?.syncedLyrics;
