@@ -43,8 +43,10 @@ The gear button next to the switch opens the settings:
 
 - **Theme:** follow Windows, dark, or light. It changes at once, without stopping the video. YouTube Music only has a dark theme.
 - **Look:** choose Record Shop (records on wooden shelves, a turntable for songs, a wooden television for videos), Spotify, Seasonal (a soft gradient with decorations that follow the time of year), or Original for each service.
-- **Lyrics that follow the song:** the Lyrics tab of YouTube Music highlights the current line, and a click on a line jumps to it. It is off until you turn it on, because it looks up each song on [LRCLIB](https://lrclib.net) by title and artist.
-- **No repeats in Music autoplay:** takes songs you heard in the last day or skipped in the last two weeks out of the automatic list. The history stays on your computer. Off until you turn it on.
+- **Lyrics that follow the song:** the Lyrics tab of YouTube Music highlights the current line, and a click on a line jumps to it. It is off until you turn it on, because it looks up each song on [LRCLIB](https://lrclib.net) by title and artist. When LRCLIB only has the words without times, they are shown as plain text for songs that have no lyrics on YouTube Music.
+- **Font:** three choices for Record Shop and four for Seasonal. Each one changes the titles and the small text.
+- **Music autoplay that learns my taste:** sorts the automatic list by the artists you finish and skip, keeps songs by one artist apart, and leaves out songs you heard in the last day or skipped in the last two weeks. The history stays on your computer.
+- **Comments at their moment in the song:** in YouTube Music, a comment that names a time, such as "1:51", appears when the song gets there.
 - **Discord status:** show the song or video you are playing on your profile, and whether you use YouTube as Guest, Free, or Premium. It is off until you turn it on.
 - **Shortcuts:** click one, then press the new keys.
 
@@ -120,8 +122,11 @@ Sign-in data and cache are stored in `%LOCALAPPDATA%\YouTubeRingan`.
 | [`src/spotify.js`](src/spotify.js) | Spotify look, and the layout shared by the YouTube Music looks |
 | [`src/store.js`](src/store.js) | Record Shop look |
 | [`src/youtube.js`](src/youtube.js) | Seasonal look |
+| [`src/fonts.js`](src/fonts.js) | Fonts of Record Shop and Seasonal |
 | [`src/lyrics.js`](src/lyrics.js), [`src/lyrics.rs`](src/lyrics.rs) | Lyrics that follow the song |
-| [`src/autoplay.js`](src/autoplay.js) | Fewer repeats in the autoplay list |
+| [`src/autoplay.js`](src/autoplay.js) | Autoplay list sorted by what you finish and skip |
+| [`src/comments.js`](src/comments.js) | Comments at their moment in the song |
+| [`tests/pages.mjs`](tests/pages.mjs) | Check of the autoplay order and comment times, run with `node tests/pages.mjs` |
 | [`src/home.js`](src/home.js) | YouTube Music banner, playlist covers, and the panel with the current song |
 | [`src/settings.rs`](src/settings.rs) | Checks and saves the settings |
 | [`src/presence.rs`](src/presence.rs) | Discord status |

@@ -7,7 +7,10 @@
 - YouTube and YouTube Music now offer the same looks: Record Shop, Spotify, Seasonal, and Original. The Spotify look has a banner, playlist covers, and a panel with the current song.
 - Seasonal decorations for the whole year.
 - Lyrics that follow the song, in the Lyrics tab of YouTube Music. Off by default, because the title and artist of each song are sent to LRCLIB.
-- **No repeats in Music autoplay** takes songs you heard or skipped lately out of the automatic list. Off by default.
+- When LRCLIB only has the words without times, they are shown for songs that have no lyrics on YouTube Music.
+- A choice of fonts: three for Record Shop and four for Seasonal.
+- **Music autoplay that learns my taste** sorts the automatic list by the artists you finish and skip, and leaves out songs you heard or skipped lately. On by default. The history stays on your computer.
+- **Comments at their moment in the song** shows a comment that names a time when the song gets there. YouTube Music only, on by default.
 - Your Stats, with top songs and artists, listening time, and milestones. Stored only on your computer.
 - Optional sponsor skipping with SponsorBlock, custom background, audio quality, fade on play and pause, colors from the cover art, and hiding to the tray on close.
 - The player resumes the last track and position, dismisses "Still watching?" prompts, and tells you about a new release.
