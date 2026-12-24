@@ -26,9 +26,20 @@
   // "Open App" launches the official app, which this app does not allow.
   document.addEventListener('DOMContentLoaded', () => {
     const style = document.createElement('style');
-    style.textContent = 'a[href^="intent:"]{display:none!important}';
+    style.textContent = 'a[href^="intent:"],a.app-install-link{display:none!important}';
     document.head.append(style);
   });
+  // The same entry in the menu of YouTube Music has no link in the page, only in its data. The menu is ready before it opens.
+  const hideAppEntry = () => {
+    for (const e of document.querySelectorAll('ytmusic-guide-entry-renderer')) {
+      const url = e.data?.navigationEndpoint?.urlEndpoint?.url || '';
+      e.style.display = url.startsWith('https://app.music.youtube.com') ? 'none' : '';
+    }
+  };
+  if (music) {
+    document.addEventListener('pointerdown', hideAppEntry, true);
+    window.addEventListener('load', () => setTimeout(hideAppEntry, 3000));
+  }
 
   const save = () => {
     savedAt = Date.now();
