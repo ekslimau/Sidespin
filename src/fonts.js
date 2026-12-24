@@ -3,15 +3,15 @@
 (() => {
   if (!window.__ytrLooks) return;
   const { face } = window.__ytrLookParts;
-  // The small text is never thin: a face that starts at 600 also serves the 400 and 500 the page asks for.
+  // The small text is never thin: a face that starts at 650 also serves the 400 and 500 the page asks for.
   const FACES = [
     ['Dela Gothic One', 400, 'delagothicone/v19/hESp6XxvMDRA-2eD0lXpDa6QkBA2QkEI', 'delagothicone/v19/hESp6XxvMDRA-2eD0lXpDa6QkBA2TEEIcAk'],
     // A face with one width and weight always uses them, whatever the page asks for.
     ['Archivo Wide', 900, 'archivo/v25/k3k6o8UDI-1M0wlSV9XAw6lQkqWY8Q8EsJaRE-NWIDdgffTTnTRZ9xdp', 'archivo/v25/k3k6o8UDI-1M0wlSV9XAw6lQkqWY8Q8EsJaRE-NWIDdgffTTnTRZ-RdpF0s', 'font-stretch: 125%;'],
     ['Bowlby One', 400, 'bowlbyone/v25/taiPGmVuC4y96PFeqp8sqomI_A'],
-    ['Libre Franklin', '600 900', 'librefranklin/v20/jizDREVItHgc8qDIbSTKq4XkRiUf2zc', 'librefranklin/v20/jizDREVItHgc8qDIbSTKq4XkRiUR2zcLig'],
-    ['Archivo', '600 900', 'archivo/v25/k3kPo8UDI-1M0wlSV9XAw6lQkqWY8Q82sLydOxI', 'archivo/v25/k3kPo8UDI-1M0wlSV9XAw6lQkqWY8Q82sLyTOxK-vA'],
-    ['Bricolage Grotesque', '600 800', 'bricolagegrotesque/v10/3y9K6as8bTXq_nANBjzKo3IeZx8z6up5BeSl9D4dj_x9PpZBMlGIInE', 'bricolagegrotesque/v10/3y9K6as8bTXq_nANBjzKo3IeZx8z6up5BeSl9D4dj_x9PpZBMlGGInHEVA'],
+    ['Libre Franklin', '650 900', 'librefranklin/v20/jizDREVItHgc8qDIbSTKq4XkRiUf2zc', 'librefranklin/v20/jizDREVItHgc8qDIbSTKq4XkRiUR2zcLig'],
+    ['Archivo', '650 900', 'archivo/v25/k3kPo8UDI-1M0wlSV9XAw6lQkqWY8Q82sLydOxI', 'archivo/v25/k3kPo8UDI-1M0wlSV9XAw6lQkqWY8Q82sLyTOxK-vA'],
+    ['Bricolage Grotesque', '650 800', 'bricolagegrotesque/v10/3y9K6as8bTXq_nANBjzKo3IeZx8z6up5BeSl9D4dj_x9PpZBMlGIInE', 'bricolagegrotesque/v10/3y9K6as8bTXq_nANBjzKo3IeZx8z6up5BeSl9D4dj_x9PpZBMlGGInHEVA'],
     ['Fraunces', 800, 'fraunces/v40/6NUu8FyLNQOQZAnv9bYEvDiIdE9Ea92uemAk_WBq8U_9v0c2Wa0K7iN7iQcIfJD58niz0oc7qv8', 'fraunces/v40/6NUu8FyLNQOQZAnv9bYEvDiIdE9Ea92uemAk_WBq8U_9v0c2Wa0K7iN7iQcIfJD58niz0oc1qv86Rg'],
     ['Grandstander', 800, 'grandstander/v20/ga6fawtA-GpSsTWrnNHPCSIMZhhKpFjyNZIQD9-5P3_ctw', 'grandstander/v20/ga6fawtA-GpSsTWrnNHPCSIMZhhKpFjyNZIQD9-5P3Hct-FG'],
     ['Mountains of Christmas', 700, 'mountainsofchristmas/v24/3y9z6a4zcCnn5X0FDyrKi2ZRUBIy8uxoUo7eBGqJJPxIOw'],
@@ -19,10 +19,9 @@
     // size-adjust: these have small letters, which would look smaller than YouTube's own text.
     ['Alegreya Sans', 700, 'alegreyasans/v28/5aUu9_-1phKLFgshYDvh6Vwt5eFIqEp2iw', 'alegreyasans/v28/5aUu9_-1phKLFgshYDvh6Vwt5eFIqER2i1dC', 'size-adjust: 111%;'],
     ['Alegreya Sans', 800, 'alegreyasans/v28/5aUu9_-1phKLFgshYDvh6Vwt5f1LqEp2iw', 'alegreyasans/v28/5aUu9_-1phKLFgshYDvh6Vwt5f1LqER2i1dC', 'size-adjust: 111%;'],
-    ['Nunito', '650 900', 'nunito/v32/XRXV3I6Li01BKofINeaB', 'nunito/v32/XRXV3I6Li01BKofIO-aBXso'],
-    ['Overlock', 700, 'overlock/v19/Z9XSDmdMWRiN1_T9Z7xizfmLtrw', 'overlock/v19/Z9XSDmdMWRiN1_T9Z7xizfmFtry79Q', 'size-adjust: 107%;'],
+    ['Nunito', '750 900', 'nunito/v32/XRXV3I6Li01BKofINeaB', 'nunito/v32/XRXV3I6Li01BKofIO-aBXso'],
     ['Overlock', 900, 'overlock/v19/Z9XSDmdMWRiN1_T9Z7xaz_mLtrw', 'overlock/v19/Z9XSDmdMWRiN1_T9Z7xaz_mFtry79Q', 'size-adjust: 107%;'],
-    ['Rosario', '600 700', 'rosario/v35/xfux0WDhWW_fOEoY2FP9zQ', 'rosario/v35/xfux0WDhWW_fOEoY2F39zT7D', 'size-adjust: 104%;'],
+    ['Rosario', 700, 'rosario/v35/xfux0WDhWW_fOEoY2FP9zQ', 'rosario/v35/xfux0WDhWW_fOEoY2F39zT7D', 'size-adjust: 104%;'],
   ];
   // The first of each look is its default. `track` is the letter spacing of the large titles.
   const PAIRS = {
