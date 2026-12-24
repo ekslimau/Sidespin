@@ -99,19 +99,21 @@ fn parse_release(body: &str, current: &str) -> Option<Release> {
     Some(Release { version: version.to_string(), url: url.to_string(), file: file.to_string(), size: asset["size"].as_u64()? })
 }
 
-fn parse_semver(s: &str) -> Option<(u32, u32, u32)> {
-    let mut parts = s.split('.');
+/// A hotfix has a fourth number. Cargo only takes it as "0.6.1+1", a release is called "0.6.1.1".
+fn parse_version(s: &str) -> Option<(u32, u32, u32, u32)> {
+    let mut parts = s.split(['.', '+']);
     let major = parts.next()?.parse().ok()?;
     let minor = parts.next()?.parse().ok()?;
     let patch = parts.next()?.parse().ok()?;
+    let hotfix = parts.next().map_or(Some(0), |n| n.parse().ok())?;
     if parts.next().is_some() {
         return None;
     }
-    Some((major, minor, patch))
+    Some((major, minor, patch, hotfix))
 }
 
 fn is_newer(remote: &str, current: &str) -> bool {
-    match (parse_semver(remote), parse_semver(current)) {
+    match (parse_version(remote), parse_version(current)) {
         (Some(r), Some(c)) => r > c,
         _ => false,
     }
@@ -149,6 +151,17 @@ mod tests {
         prerelease["prerelease"] = false.into();
         prerelease["assets"] = serde_json::json!([]);
         assert!(parse_release(&prerelease.to_string(), "0.4.0").is_none());
+    }
+
+    #[test]
+    fn a_hotfix_lies_between_two_versions() {
+        assert!(is_newer("0.6.1.1", "0.6.1"));
+        assert!(is_newer("0.6.1.2", "0.6.1+1"));
+        assert!(is_newer("0.6.2", "0.6.1+1"));
+        assert!(!is_newer("0.6.1.1", "0.6.1+1"));
+        assert!(!is_newer("0.6.1", "0.6.1+1"));
+        assert!(!is_newer("0.6.1.x", "0.6.1"));
+        assert!(!is_newer("0.6.1.1.1", "0.6.1"));
     }
 
     /// Needs the network: cargo test -- --ignored
