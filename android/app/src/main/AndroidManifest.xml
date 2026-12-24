@@ -22,6 +22,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".LogActivity"
+            android:exported="true"
+            android:label="YouTube Player Log"
+            android:process=":log"
+            android:taskAffinity=".log">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <service
             android:name=".PlayerService"
             android:exported="false"

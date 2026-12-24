@@ -1,8 +1,5 @@
 package dev.ytplayer.app
 
-import android.app.AlertDialog
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -28,6 +25,11 @@ class MainActivity : WryActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppLog.open(this)
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            AppLog.add("crash: ${error.stackTraceToString()}")
+            previous?.uncaughtException(thread, error)
+        }
         Os.setenv("YTRINGAN_DATA", filesDir.path, true)
         super.onCreate(savedInstanceState)
         if (started) {
@@ -38,7 +40,7 @@ class MainActivity : WryActivity() {
             Runtime.getRuntime().exit(0)
         }
         started = true
-        AppLog.lastExit()
+        AppLog.add(AppLog.lastExit())
         AppLog.add("start: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, WebView $version, ${AppLog.battery()}")
         setContentView(TextView(this).apply {
             text = "Preparing the ad filters"
@@ -85,24 +87,12 @@ class MainActivity : WryActivity() {
         )
         button("YouTube") { webView.loadUrl("https://m.youtube.com/") }
         button("YouTube Music") { webView.loadUrl("https://music.youtube.com/") }
-        button("Log") { showLog() }
+        button("Log") { startActivity(Intent(this, LogActivity::class.java)) }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(bar)
             addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         })
-    }
-
-    private fun showLog() {
-        val log = AppLog.read()
-        AlertDialog.Builder(this)
-            .setTitle("Log")
-            .setMessage(log.takeLast(6000))
-            .setPositiveButton("Copy") { _, _ ->
-                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("YouTube Player log", log))
-            }
-            .setNegativeButton("Close", null)
-            .show()
     }
 
     override fun onWebViewHistoryChanged(webView: WebView) {

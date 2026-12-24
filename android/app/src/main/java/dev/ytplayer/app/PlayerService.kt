@@ -51,10 +51,14 @@ class PlayerService : Service() {
         stopSelf()
     }
 
-    private val resume = Runnable {
+    private var busyChecks = 0
+    private val resume: Runnable = Runnable {
         if (playing || pausedByUser || visible) return@Runnable
         if (audio.mode != AudioManager.MODE_NORMAL || audio.isMusicActive) {
-            AppLog.add("a call or another app has the sound, staying paused")
+            // The page's own sound can still count as active for some seconds after a pause.
+            val again = ++busyChecks <= 3
+            AppLog.add("sound is busy (mode ${audio.mode}, music ${audio.isMusicActive}), ${if (again) "checking again" else "staying paused"}")
+            if (again) retryResume()
             return@Runnable
         }
         val now = SystemClock.elapsedRealtime()
@@ -67,6 +71,8 @@ class PlayerService : Service() {
         AppLog.add("the page paused while hidden, playing again")
         send("play")
     }
+
+    private fun retryResume() = handler.postDelayed(resume, BUSY_MS)
 
     override fun onCreate() {
         super.onCreate()
@@ -143,6 +149,7 @@ class PlayerService : Service() {
 
     private fun onPlaying() {
         pausedByUser = false
+        busyChecks = 0
         handler.removeCallbacks(resume)
         handler.removeCallbacks(sleep)
         wake.acquire(MAX_WAKE_MS)
@@ -215,6 +222,7 @@ class PlayerService : Service() {
         private const val ACTION_CLOSE = "close"
         private const val HEARTBEAT_MS = 5 * 60_000L
         private const val RESUME_MS = 1_500L
+        private const val BUSY_MS = 5_000L
         private const val GAP_MS = 60_000L
         private const val IDLE_MS = 10 * 60_000L
         private const val MAX_WAKE_MS = 6 * 3_600_000L
