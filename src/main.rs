@@ -4,6 +4,7 @@
 //! Ctrl+1 opens YouTube, Ctrl+2 opens YouTube Music in the same page. Ctrl+D shares what plays on Discord.
 //! The page has buttons and a settings panel for the same actions (ui.js).
 
+mod links;
 mod player;
 mod presence;
 mod settings;
@@ -14,6 +15,7 @@ mod stats;
 mod tray;
 mod update;
 
+use links::build_resume_url;
 use settings::Settings;
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -110,37 +112,6 @@ fn startup_url() -> String {
         }
     }
     last_site().to_string()
-}
-
-fn build_resume_url(url: &str, pos: u64) -> Option<String> {
-    let rest = url.strip_prefix("https://www.youtube.com").or_else(|| url.strip_prefix("https://music.youtube.com"))?;
-    let origin = &url[..url.len() - rest.len()];
-    let (path, query) = match rest.split_once('#').map_or(rest, |(before, _)| before).split_once('?') {
-        Some((p, q)) => (p, Some(q)),
-        None => (rest, None),
-    };
-    if path == "/" || path.is_empty() {
-        return Some(format!("{origin}/"));
-    }
-    if path == "/watch" {
-        let mut params: Vec<String> = query
-            .unwrap_or("")
-            .split('&')
-            .filter(|kv| !kv.is_empty() && !kv.starts_with("t="))
-            .map(str::to_string)
-            .collect();
-        if !params.iter().any(|kv| kv.starts_with("v=") && kv.len() > 2) {
-            return None;
-        }
-        if (5..86400).contains(&pos) {
-            params.push(format!("t={pos}"));
-        }
-        return Some(format!("{origin}/watch?{}", params.join("&")));
-    }
-    if path.starts_with("/shorts/") && path.len() > "/shorts/".len() {
-        return Some(format!("{origin}{path}"));
-    }
-    None
 }
 
 fn save_resume(v: &Value) {
@@ -249,14 +220,14 @@ fn main() {
             }
         })
         .with_navigation_handler(|url| {
-            let inside = player::belongs_in_app(&url);
+            let inside = links::belongs_in_app(&url);
             if !inside {
                 player::open_external(&url);
             }
             inside
         })
         .with_new_window_req_handler(move |url, _| {
-            if player::belongs_in_app(&url) {
+            if links::belongs_in_app(&url) {
                 let _ = p_new.send_event(UserEvent::Navigate(url));
             } else {
                 player::open_external(&url);
@@ -442,24 +413,6 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn resume_url_sanitizes_and_sets_position() {
-        assert_eq!(
-            build_resume_url("https://music.youtube.com/watch?v=abc123&list=RD1&t=12", 95).as_deref(),
-            Some("https://music.youtube.com/watch?v=abc123&list=RD1&t=95")
-        );
-        assert_eq!(
-            build_resume_url("https://www.youtube.com/watch?v=abc123&t=40", 2).as_deref(),
-            Some("https://www.youtube.com/watch?v=abc123")
-        );
-        assert_eq!(
-            build_resume_url("https://www.youtube.com/shorts/xyz999", 10).as_deref(),
-            Some("https://www.youtube.com/shorts/xyz999")
-        );
-        assert!(build_resume_url("https://evil.example/watch?v=abc", 10).is_none());
-        assert!(build_resume_url("https://www.youtube.com/watch", 10).is_none());
-    }
 
     #[test]
     fn custom_bg_accepts_only_clean_base64_images() {

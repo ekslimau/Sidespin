@@ -109,28 +109,6 @@ pub fn attach(
 
 // ---------------------------------------------------------------- links
 
-/// YouTube itself and Google's sign-in pages stay in the app; everything else goes to the
-/// default browser, including YouTube's own "leaving YouTube" redirector.
-pub fn belongs_in_app(url: &str) -> bool {
-    if url == "about:blank" {
-        return true;
-    }
-    let Some(rest) = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")) else { return false };
-    let authority = rest.split(['/', '?', '#', '\\']).next().unwrap_or("");
-    let host = authority.rsplit('@').next().unwrap_or("").split(':').next().unwrap_or("").to_ascii_lowercase();
-    if host == "youtube.com" || host.ends_with(".youtube.com") {
-        return !rest[authority.len()..].starts_with("/redirect?");
-    }
-    matches!(host.as_str(), "youtu.be" | "myaccount.google.com" | "gds.google.com" | "consent.google.com")
-        || host.strip_prefix("accounts.google.").is_some_and(is_google_tld)
-}
-
-/// "com", "de", "co.id", "com.sg": the endings Google uses for its country sign-in hosts.
-fn is_google_tld(tld: &str) -> bool {
-    let cc = |s: &str| s.len() == 2 && s.bytes().all(|b| b.is_ascii_lowercase());
-    tld == "com" || cc(tld) || tld.strip_prefix("co.").or_else(|| tld.strip_prefix("com.")).is_some_and(cc)
-}
-
 pub fn open_external(url: &str) {
     // Web links only: a page must not be able to launch other registered protocols.
     if url.starts_with("https://") || url.starts_with("http://") {
@@ -195,32 +173,6 @@ fn covers(window: &RECT, monitor: &RECT) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn link_policy() {
-        for inside in [
-            "https://www.youtube.com/watch?v=x",
-            "https://music.youtube.com/",
-            "https://accounts.youtube.com/accounts/SetSID",
-            "https://accounts.google.com/ServiceLogin",
-            "https://accounts.google.co.id/accounts/SetSID",
-            "https://youtu.be/abc",
-        ] {
-            assert!(belongs_in_app(inside), "{inside}");
-        }
-        for outside in [
-            "https://www.youtube.com/redirect?q=https%3A%2F%2Fexample.com",
-            "https://example.com/",
-            "https://notyoutube.com/",
-            "https://youtube.com.evil.com/",
-            "https://youtube.com@evil.com/",
-            "https://evil.com\\.youtube.com/",
-            "https://accounts.google.evil.com/",
-            "file:///C:/Windows/notepad.exe",
-        ] {
-            assert!(!belongs_in_app(outside), "{outside}");
-        }
-    }
 
     #[test]
     fn fullscreen_geometry() {

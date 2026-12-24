@@ -20,7 +20,11 @@ const LISTS: [&str; 7] = [
     "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-specific.txt",
     "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-firstparty.txt",
 ];
-const HOSTS: [&str; 2] = ["www.youtube.com", "music.youtube.com"];
+#[cfg(not(target_os = "android"))]
+const HOSTS: &[&str] = &["www.youtube.com", "music.youtube.com"];
+/// Phones are sent to the mobile site.
+#[cfg(target_os = "android")]
+const HOSTS: &[&str] = &["m.youtube.com", "www.youtube.com", "music.youtube.com"];
 
 /// uBO scriptlets and Brave resources, built by tools/build-resources.mjs.
 const RESOURCES: &str = include_str!("../assets/resources.json");
