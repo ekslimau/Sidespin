@@ -62,7 +62,6 @@
     return `<path d="${p}" stroke="${stroke}" stroke-width="2" stroke-linecap="round"/>`;
   };
   const winterTop = (c) => flake(46, 46, 18, c.ice) + flake(114, 34, 12, c.rim) + flake(84, 98, 14, c.ice) + flake(164, 62, 10, c.rim);
-  const winterBottom = (c) => snow(c);
 
   // Halloween: bare branch, crescent moon, bats and lantern glow.
   const bat = (x, y, s, fill) => `<path transform="translate(${x} ${y}) scale(${s})" d="M-16 0Q-9 -9 -3 -2L0 -6L3 -2Q9 -9 16 0Q9 2 6 6Q3 2 0 5Q-3 2 -6 6Q-9 2 -16 0z" fill="${fill}"/>`;
@@ -125,7 +124,7 @@
       dark: { base: '#0c1118', top: '#16273b', glow: '#1f203c', fir: '#223a54', snow: '#253647', rim: '#7092b3', ice: '#4a77a3' },
       layers: (c) => [
         `${svg(220, 140, winterTop(c))} 0 56px no-repeat`, `${svg(220, 140, mirror(220, winterTop(c)))} 100% 56px no-repeat`,
-        `${svg(260, 140, winterBottom(c))} 0 100% no-repeat`, `${svg(260, 140, mirror(260, winterBottom(c)))} 100% 100% no-repeat`,
+        `${svg(260, 140, snow(c))} 0 100% no-repeat`, `${svg(260, 140, mirror(260, snow(c)))} 100% 100% no-repeat`,
       ],
     },
     halloween: {
@@ -204,17 +203,13 @@
       #guide[persistent] #contentContainer, #guide[persistent] #guide-content.ytd-app, ytd-mini-guide-renderer, ytd-mini-guide-entry-renderer { background: transparent !important; }`;
   };
 
-  const applySeason = (choice) => {
-    sheet.replaceSync(buildCss(choice || 'auto'));
-  };
-  applySeason(localStorage.getItem('ytr-season') || 'auto');
-
-  window.__ytrSetSeason = (choice) => {
-    localStorage.setItem('ytr-season', choice || 'auto');
-    applySeason(choice);
-  };
+  let season = localStorage.getItem('ytr-season') || 'auto';
+  sheet.replaceSync(buildCss(season));
   window.__ytrOnPageSettings?.((s) => {
-    if (s?.season) window.__ytrSetSeason(s.season);
+    if (!s?.season || s.season === season) return;
+    season = s.season;
+    localStorage.setItem('ytr-season', season);
+    sheet.replaceSync(buildCss(season));
   });
   window.__ytrLooks.seasonal = { name: 'Seasonal', sheet };
 })();

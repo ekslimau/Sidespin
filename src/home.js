@@ -7,7 +7,8 @@
     e.append(...children);
     return e;
   };
-  const off = () => document.documentElement.getAttribute('ytr-look') === 'original';
+  const look = () => document.documentElement.getAttribute('ytr-look');
+  const off = () => look() === 'original';
   const $ = (s, root = document) => root.querySelector(s);
   const text = (e) => e?.textContent.replace(/\s+/g, ' ').trim() || '';
   const url = (src) => `url("${encodeURI(decodeURI(src))}")`;
@@ -101,12 +102,14 @@
     document.documentElement.style.setProperty('--ytr-song', art ? url(large(art)) : 'none');
     // What stands around the turntable: a poster behind it, a meter and the song's name below.
     const panel = $('ytmusic-player-page #main-panel');
-    if (panel) {
+    if (panel && look() === 'store') {
       deck ??= [el('div', { className: 'ytr-poster' }, el('i')), el('div', { className: 'ytr-deck' }, el('i', { className: 'ytr-meter' }), el('h2'), el('p'))];
       if (deck[0].parentElement !== panel) panel.append(...deck);
       $('h2', deck[1]).textContent = meta.title;
       $('p', deck[1]).textContent = meta.artist;
     }
+    now?.remove();
+    if (look() !== 'spotify') return;
     const queue = [...document.querySelectorAll('ytmusic-player-queue-item')];
     const next = queue.slice(queue.findIndex((q) => q.hasAttribute('selected')) + 1).slice(0, 4).map((q) => {
       const cover = el('i');
@@ -114,7 +117,6 @@
       if (src.startsWith('https:')) cover.style.setProperty('--art', url(src));
       return el('button', { type: 'button', className: 'next', onclick: () => $('ytmusic-play-button-renderer', q)?.click() }, cover, el('b', {}, text($('.song-title', q))), el('small', {}, text($('.byline', q))));
     });
-    now?.remove();
     now = el('aside', { className: 'ytr-now', ariaLabel: 'Now playing' },
       el('button', { type: 'button', className: 'big', ariaLabel: 'Open player', onclick: () => $('ytmusic-player-bar:not(#top-player-bar) .toggle-player-page-button')?.click() }),
       el('h2', {}, meta.title), el('p', {}, meta.artist), ...(next.length ? [el('h3', {}, 'Next up'), ...next] : []));
@@ -126,13 +128,13 @@
   const syncGuide = () => {
     const button = $('ytmusic-nav-bar #guide-button');
     if (!button || innerWidth < 1100) return;
-    const store = document.documentElement.getAttribute('ytr-look') === 'store';
+    const store = look() === 'store';
     if (store && !guide() && localStorage.getItem('ytr-guide') !== 'open') { button.click(); localStorage.setItem('ytr-guide', 'closed'); }
     // YouTube Music remembers a closed side bar, so the other looks get it back.
     if (!store && localStorage.getItem('ytr-guide') === 'closed') { if (guide()) button.click(); localStorage.removeItem('ytr-guide'); }
   };
   document.addEventListener('click', (e) => {
-    if (e.isTrusted && e.target.closest?.('#guide-button') && document.documentElement.getAttribute('ytr-look') === 'store') localStorage.setItem('ytr-guide', guide() ? 'open' : 'closed');
+    if (e.isTrusted && e.target.closest?.('#guide-button') && look() === 'store') localStorage.setItem('ytr-guide', guide() ? 'open' : 'closed');
   }, true);
 
   // The record turns only while something plays and this window is in use, so it costs nothing behind a game.

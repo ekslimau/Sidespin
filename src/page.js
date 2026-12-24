@@ -406,7 +406,7 @@
     set(value) {
       metadata.set.call(this, value);
       later();
-      setTimeout(() => typeof triggerCover === 'function' && triggerCover(), 0);
+      setTimeout(triggerCover, 0);
     },
   });
   window.addEventListener('pagehide', () => post(null));
@@ -448,7 +448,6 @@
     }, true);
   }
   window.addEventListener('pagehide', () => savePlayback(true));
-  window.addEventListener('beforeunload', () => savePlayback(true));
 
   // YouTube Music sometimes ignores &t= on initial load; seek once if the launch URL carries a timestamp.
   const initParams = new URLSearchParams(location.search);
@@ -690,10 +689,13 @@
 
   // Hook into MediaSession metadata updates so cover art color refreshes on every track change.
   const triggerCover = () => {
+    // The other two looks have colours of their own.
+    if (!['spotify', 'seasonal'].includes(document.documentElement?.getAttribute('ytr-look'))) return;
     const art = navigator.mediaSession?.metadata?.artwork;
     const src = art?.length ? (art[0]?.src || art.at(-1)?.src) : '';
     if (src) sampleCover(src);
   };
+  window.__ytrCover = triggerCover;
   document.addEventListener('playing', (e) => e.target === player() && triggerCover(), true);
 
   const pageSettingsListeners = [];

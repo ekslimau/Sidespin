@@ -15,6 +15,7 @@
     document.documentElement?.setAttribute('ytr-look', id);
     window.__ytrFonts.apply(id);
     window.__ytrHome?.();
+    window.__ytrCover?.();
   };
   useLook(look);
   // The page's root element does not exist yet at this point.
@@ -119,7 +120,7 @@
     vk >= 112 && vk <= 135 ? 'F' + (vk - 111) : NAMES[vk] ?? String.fromCharCode(vk)].filter(Boolean).join(' + ');
 
   let host, dialog, statsDialog, statsBody, statsTab = music ? 'music' : 'video', statsData, clearArmed = false, statsClearBtn;
-  let theme, discord, closeToTray, sponsorBlock, syncedLyrics, freshAutoplay, timedComments, smoothFade, audioQuality, highOpt, dynamicColor, season, bgDim, bgClear, statsEnabled, note, settings, recording, gear, updateBanner, updateText, updateInfo, customBgData;
+  let theme, discord, closeToTray, sponsorBlock, syncedLyrics, freshAutoplay, timedComments, smoothFade, audioQuality, highOpt, dynamicColor, season, bgDim, bgClear, statsEnabled, note, settings, recording, gear, updateBanner, updateText, updateInfo, customBgData, shownBg = '';
   const boxes = {};
   const bgSheet = new CSSStyleSheet();
   document.adoptedStyleSheets.push(bgSheet);
@@ -127,6 +128,9 @@
   const renderCustomBg = () => {
     const valid = typeof customBgData === 'string' && BG_RE.test(customBgData);
     if (bgClear) bgClear.hidden = !valid;
+    const bg = valid ? `${settings?.bgDim} ${customBgData}` : '';
+    if (bg === shownBg) return;
+    shownBg = bg;
     document.documentElement.toggleAttribute('data-ytr-bg', valid);
     if (!valid) {
       bgSheet.replaceSync('');
@@ -228,7 +232,6 @@
     highOpt = el('option', { value: 'high' }, 'High (256 kbps)');
     audioQuality = el('select', { className: 'box', id: 'audio-quality', onchange: () => {
       send({ set: { audioQuality: audioQuality.value } });
-      localStorage.setItem('ytr-audio-quality', audioQuality.value);
       note.textContent = 'Audio quality applies from the next track.';
     } },
       el('option', { value: 'low' }, 'Low (~50 kbps)'),
@@ -237,7 +240,6 @@
     dynamicColor = el('input', { type: 'checkbox', id: 'dynamic-color', onchange: () => send({ set: { dynamicColor: dynamicColor.checked } }) });
     season = el('select', { className: 'box', id: 'season', onchange: () => {
       send({ set: { season: season.value } });
-      window.__ytrSetSeason?.(season.value);
       note.textContent = music && season.value !== 'off' ? 'Seasonal themes decorate YouTube.' : '';
     } },
       ...[['auto', 'Auto'], ['christmas', 'Christmas'], ['newyear', 'New Year'], ['winter', 'Winter'],
