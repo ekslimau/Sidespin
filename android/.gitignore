@@ -3,6 +3,6 @@
 build/
 local.properties
 app/src/main/jniLibs/
-app/src/main/java/dev/ytplayer/app/generated/
+app/src/main/java/dev/sidespin/app/generated/
 *.jks
 *.keystore

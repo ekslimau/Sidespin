@@ -1,5 +1,5 @@
 # Measures RAM and GPU use of one app and all its child processes, first visible, then minimized.
-#   .\benchmarks\measure.ps1 -Exe .\target\release\youtube-player.exe
+#   .\benchmarks\measure.ps1 -Exe .\target\release\sidespin.exe
 #   .\benchmarks\measure.ps1 -Exe "C:\path\brave.exe" -Arguments '--user-data-dir=C:\tmp\brave-test','https://music.youtube.com/watch?v=...'
 # This script opens the app. Play the same song or video in each app during the setup time.
 param(

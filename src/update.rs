@@ -5,8 +5,8 @@ use serde_json::Value;
 use std::time::Duration;
 use tao::event_loop::EventLoopProxy;
 
-const LATEST_API: &str = "https://api.github.com/repos/ekslimau/YouTube-Player/releases/latest";
-const RELEASES_PREFIX: &str = "https://github.com/ekslimau/YouTube-Player/releases/";
+const LATEST_API: &str = "https://api.github.com/repos/ekslimau/Sidespin/releases/latest";
+const RELEASES_PREFIX: &str = "https://github.com/ekslimau/Sidespin/releases/";
 const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Clone, Debug, PartialEq)]
@@ -29,7 +29,7 @@ pub fn is_valid_release_url(url: &str) -> bool {
 
 fn fetch_latest() -> Option<Release> {
     let mut resp = ureq::get(LATEST_API)
-        .header("User-Agent", concat!("YouTube-Player/", env!("CARGO_PKG_VERSION")))
+        .header("User-Agent", concat!("Sidespin/", env!("CARGO_PKG_VERSION")))
         .header("Accept", "application/vnd.github+json")
         .config()
         .timeout_global(Some(Duration::from_secs(10)))
@@ -81,21 +81,21 @@ mod tests {
 
     #[test]
     fn detects_newer_release_and_rejects_bad_urls() {
-        let newer = r#"{"tag_name":"v0.5.0","html_url":"https://github.com/ekslimau/YouTube-Player/releases/tag/v0.5.0"}"#;
+        let newer = r#"{"tag_name":"v0.5.0","html_url":"https://github.com/ekslimau/Sidespin/releases/tag/v0.5.0"}"#;
         let rel = parse_release(newer, "0.4.0").unwrap();
         assert_eq!(rel.version, "0.5.0");
         assert!(is_valid_release_url(&rel.url));
 
-        let same = r#"{"tag_name":"v0.4.0","html_url":"https://github.com/ekslimau/YouTube-Player/releases/tag/v0.4.0"}"#;
+        let same = r#"{"tag_name":"v0.4.0","html_url":"https://github.com/ekslimau/Sidespin/releases/tag/v0.4.0"}"#;
         assert!(parse_release(same, "0.4.0").is_none());
 
-        let older = r#"{"tag_name":"0.3.9","html_url":"https://github.com/ekslimau/YouTube-Player/releases/tag/v0.3.9"}"#;
+        let older = r#"{"tag_name":"0.3.9","html_url":"https://github.com/ekslimau/Sidespin/releases/tag/v0.3.9"}"#;
         assert!(parse_release(older, "0.4.0").is_none());
 
-        let prerelease = r#"{"tag_name":"v0.5.0","prerelease":true,"html_url":"https://github.com/ekslimau/YouTube-Player/releases/tag/v0.5.0"}"#;
+        let prerelease = r#"{"tag_name":"v0.5.0","prerelease":true,"html_url":"https://github.com/ekslimau/Sidespin/releases/tag/v0.5.0"}"#;
         assert!(parse_release(prerelease, "0.4.0").is_none());
 
-        let evil = r#"{"tag_name":"v0.9.0","html_url":"https://evil.example/YouTube-Player"}"#;
+        let evil = r#"{"tag_name":"v0.9.0","html_url":"https://evil.example/Sidespin"}"#;
         assert!(parse_release(evil, "0.4.0").is_none());
     }
 }

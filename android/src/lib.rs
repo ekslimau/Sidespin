@@ -139,6 +139,6 @@ fn start() {
 /// Never called: the macros export the functions Kotlin looks up, and only expand inside a body.
 #[allow(dead_code)]
 fn exports() {
-    tao::android_binding!(dev_ytplayer, app, Rust, wry::android_setup, start);
-    wry::android_binding!(dev_ytplayer, app);
+    tao::android_binding!(dev_sidespin, app, Rust, wry::android_setup, start);
+    wry::android_binding!(dev_sidespin, app);
 }

@@ -31,7 +31,7 @@ use tao::window::{Fullscreen, Icon, Theme, Window, WindowBuilder};
 use windows::Win32::Foundation::HWND;
 use wry::{MemoryUsageLevel, NewWindowResponse, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
-const APP_NAME: &str = "YouTube Player";
+const APP_NAME: &str = "Sidespin";
 const WINDOW_CLASS: &str = "YouTubeRinganWindow";
 const YOUTUBE: &str = "https://www.youtube.com/";
 const MUSIC: &str = "https://music.youtube.com/";

@@ -1,11 +1,11 @@
 [package]
-name = "youtube-player-android"
+name = "sidespin-android"
 version = "0.1.0"
 edition = "2024"
-description = "YouTube Player for Android (prototype)"
+description = "Sidespin for Android (prototype)"
 
 [lib]
-name = "ytplayer"
+name = "sidespin"
 crate-type = ["cdylib"]
 
 [dependencies]

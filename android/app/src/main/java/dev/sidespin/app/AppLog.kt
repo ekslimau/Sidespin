@@ -1,4 +1,4 @@
-package dev.ytplayer.app
+package dev.sidespin.app
 
 import android.app.ActivityManager
 import android.content.Context

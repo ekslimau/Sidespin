@@ -1,25 +1,36 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
+// The release key stays outside the repository. Without it, the APK is signed with the local debug key.
+val signing = file(System.getenv("SIDESPIN_SIGNING") ?: "${System.getProperty("user.home")}/android-tools/sidespin-signing/signing.properties")
+
 android {
-    namespace = "dev.ytplayer.app"
+    namespace = "dev.sidespin.app"
     compileSdk = 35
     defaultConfig {
-        applicationId = "dev.ytplayer.app"
+        applicationId = "dev.sidespin.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 7
-        versionName = "0.3.1"
+        versionCode = 8
+        versionName = "0.5.0"
         ndk { abiFilters += "arm64-v8a" }
     }
     buildFeatures { buildConfig = true }
+    if (signing.exists()) signingConfigs.create("release") {
+        val p = Properties().apply { signing.inputStream().use { load(it) } }
+        storeFile = signing.resolveSibling(p.getProperty("storeFile"))
+        storePassword = p.getProperty("password")
+        keyAlias = "sidespin"
+        keyPassword = p.getProperty("password")
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
-            // shortcut: the local debug key, use a real release key before sharing the app.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {

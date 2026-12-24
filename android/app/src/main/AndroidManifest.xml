@@ -9,8 +9,8 @@
     <!-- No backup: it would copy the sign-in cookies. -->
     <application
         android:allowBackup="false"
-        android:icon="@drawable/icon"
-        android:label="YouTube Player"
+        android:icon="@mipmap/icon"
+        android:label="Sidespin"
         android:theme="@style/App">
         <!-- A rotation must not recreate the activity: that would end the song. -->
         <activity
@@ -18,17 +18,6 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
             android:exported="true"
             android:launchMode="singleTask">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-        <activity
-            android:name=".LogActivity"
-            android:exported="true"
-            android:label="YouTube Player Log"
-            android:process=":log"
-            android:taskAffinity=".log">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

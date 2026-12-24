@@ -1,4 +1,4 @@
-package dev.ytplayer.app
+package dev.sidespin.app
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -78,12 +78,12 @@ class PlayerService : Service() {
         super.onCreate()
         running = this
         audio = getSystemService(AudioManager::class.java)
-        wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ytplayer:play")
+        wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sidespin:play")
         wake.setReferenceCounted(false)
         @Suppress("DEPRECATION")
-        wifi = getSystemService(WifiManager::class.java).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "ytplayer:play")
+        wifi = getSystemService(WifiManager::class.java).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "sidespin:play")
         wifi.setReferenceCounted(false)
-        session = MediaSession(this, "YouTube Player").apply {
+        session = MediaSession(this, "Sidespin").apply {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() = command("play")
                 override fun onPause() = command("pause")

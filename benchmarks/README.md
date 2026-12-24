@@ -22,7 +22,7 @@ One Brave music run was discarded because Brave was still drawing during the min
 The results came from an automated script. `measure.ps1` counts memory and GPU load the same way. Play the same song or video during the setup time.
 
 ```powershell
-.\benchmarks\measure.ps1 -Exe .\target\release\youtube-player.exe
+.\benchmarks\measure.ps1 -Exe .\target\release\sidespin.exe
 ```
 
 ## Frames while hidden

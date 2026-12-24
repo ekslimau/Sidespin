@@ -1,8 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (24 December 2026)
+
+YouTube Player is now **Sidespin**, with a new icon. The installer replaces the old version and keeps your sign-in and settings.
 
 ### Added
+- First Android app, with the ad blocker, music in the background, the four looks, lyrics that follow the song, and less data use on mobile networks.
 - Record Shop look for YouTube and YouTube Music: records on wooden shelves, a turntable for songs, and a wooden television for videos. YouTube Music starts with it.
 - YouTube and YouTube Music now offer the same looks: Record Shop, Spotify, Seasonal, and Original. The Spotify look has a banner, playlist covers, and a panel with the current song.
 - Seasonal decorations for the whole year.

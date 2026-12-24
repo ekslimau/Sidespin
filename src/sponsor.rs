@@ -55,7 +55,7 @@ fn segments_url(video_id: &str) -> String {
 /// None when the request failed, an empty list when the video has no segments.
 fn fetch_segments(video_id: &str) -> Option<Vec<Segment>> {
     let resp = ureq::get(segments_url(video_id))
-        .header("User-Agent", concat!("YouTube-Player/", env!("CARGO_PKG_VERSION")))
+        .header("User-Agent", concat!("Sidespin/", env!("CARGO_PKG_VERSION")))
         .config()
         .timeout_global(Some(Duration::from_secs(6)))
         .build()

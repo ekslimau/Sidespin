@@ -1,4 +1,4 @@
-package dev.ytplayer.app
+package dev.sidespin.app
 
 import android.app.Activity
 import android.content.ClipData
@@ -21,7 +21,7 @@ class LogActivity : Activity() {
             text = "Copy log"
             isAllCaps = false
             setOnClickListener {
-                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("YouTube Player log", log))
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Sidespin log", log))
                 text = "Copied"
             }
         }

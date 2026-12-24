@@ -125,7 +125,7 @@ fn write_tip(dst: &mut [u16; 128], text: &str) {
 unsafe fn show_menu(hwnd: HWND, proxy: &EventLoopProxy<UserEvent>) {
     unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
-        let _ = AppendMenuW(menu, MF_STRING, ID_SHOW, w!("Show YouTube Player"));
+        let _ = AppendMenuW(menu, MF_STRING, ID_SHOW, w!("Show Sidespin"));
         let _ = AppendMenuW(menu, MF_STRING, ID_PLAY_PAUSE, w!("Play / Pause"));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
         let _ = AppendMenuW(menu, MF_STRING, ID_QUIT, w!("Quit"));

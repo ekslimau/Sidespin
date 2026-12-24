@@ -37,7 +37,7 @@ fn search_url(title: &str, artist: &str) -> String {
 
 fn search(title: &str, artist: &str) -> Option<Value> {
     let mut resp = ureq::get(search_url(title, artist))
-        .header("User-Agent", concat!("YouTube-Player/", env!("CARGO_PKG_VERSION")))
+        .header("User-Agent", concat!("Sidespin/", env!("CARGO_PKG_VERSION")))
         .config()
         .timeout_global(Some(Duration::from_secs(12)))
         .build()

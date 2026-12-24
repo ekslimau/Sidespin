@@ -1,10 +1,10 @@
 ; Build the app first: cargo build --release
-; Then compile this file with Inno Setup 6.3 or later: ISCC installer\youtube-player.iss
-; Output: target\installer\YouTube-Player-Setup.exe
+; Then compile this file with Inno Setup 6.3 or later: ISCC installer\sidespin.iss
+; Output: target\installer\Sidespin-Setup.exe
 
-#define AppName "YouTube Player"
-#define AppExe "youtube-player.exe"
-#define AppVersion "0.4.0"
+#define AppName "Sidespin"
+#define AppExe "sidespin.exe"
+#define AppVersion "0.5.0"
 
 [Setup]
 ; Never change AppId: Windows uses it to recognise updates.
@@ -12,7 +12,7 @@ AppId={{6B0E4A53-3C1D-4F0B-9E57-2D8A7C41F6E9}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=ekslimau
-AppPublisherURL=https://github.com/ekslimau/YouTube-Player
+AppPublisherURL=https://github.com/ekslimau/Sidespin
 DefaultDirName={autopf}\{#AppName}
 DisableProgramGroupPage=yes
 DisableDirPage=yes
@@ -28,7 +28,13 @@ Compression=lzma2/max
 SolidCompression=yes
 CloseApplications=yes
 OutputDir=..\target\installer
-OutputBaseFilename=YouTube-Player-Setup
+OutputBaseFilename=Sidespin-Setup
+
+; The app was called YouTube Player up to version 0.4.0.
+[InstallDelete]
+Type: files; Name: "{app}\youtube-player.exe"
+Type: files; Name: "{autodesktop}\YouTube Player.lnk"
+Type: files; Name: "{autoprograms}\YouTube Player.lnk"
 
 [Files]
 Source: "..\target\release\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
@@ -61,7 +67,7 @@ var
 begin
   Result := HasWebView2;
   if not Result then
-    if SuppressibleMsgBox('YouTube Player needs the Microsoft Edge WebView2 Runtime, which is missing on this PC.' + #13#10#13#10 +
+    if SuppressibleMsgBox('Sidespin needs the Microsoft Edge WebView2 Runtime, which is missing on this PC.' + #13#10#13#10 +
       'Open the Microsoft download page now? Run this installer again afterwards.', mbConfirmation, MB_YESNO, IDNO) = IDYES then
       ShellExec('open', 'https://developer.microsoft.com/microsoft-edge/webview2/', '', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;

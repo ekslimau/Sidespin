@@ -1,16 +1,18 @@
 <div align="center">
 
-<img src="docs/icon.png" alt="YouTube Player icon" width="96" height="96">
+<img src="docs/icon.png" alt="Sidespin icon" width="96" height="96">
 
-# YouTube Player
+# Sidespin
 
-**YouTube and YouTube Music in one lightweight Windows app, built to run next to your game.**
+**YouTube and YouTube Music in one lightweight app, built to run next to your game. For Windows, with a first version for Android.**
 
-[Get started](#get-started) · [Performance](#performance) · [Credits](#credits)
+[Get started](#get-started) · [Android](#android) · [Performance](#performance) · [Credits](#credits)
 
-<img src="docs/youtube-music.png" alt="YouTube Music open in YouTube Player" width="820" height="549">
+<img src="docs/youtube-music.png" alt="YouTube Music open in Sidespin" width="820" height="549">
 
 </div>
+
+Sidespin is the new name of YouTube Player. The Windows installer replaces the old version and keeps your sign-in and settings.
 
 ## The music plays on, the drawing stops
 
@@ -28,8 +30,8 @@ The frame counts come from YouTube Music, visible and then minimized. Covering w
 <td align="center"><kbd>Ctrl</kbd> + <kbd>2</kbd><br><b>YouTube Music</b></td>
 </tr>
 <tr>
-<td><img src="docs/youtube.png" alt="Big Buck Bunny playing in YouTube Player" width="420" height="281"></td>
-<td><img src="docs/youtube-music.png" alt="YouTube Music home in YouTube Player" width="420" height="281"></td>
+<td><img src="docs/youtube.png" alt="Big Buck Bunny playing in Sidespin" width="420" height="281"></td>
+<td><img src="docs/youtube-music.png" alt="YouTube Music home in Sidespin" width="420" height="281"></td>
 </tr>
 </table>
 
@@ -58,32 +60,51 @@ The gear button next to the switch opens the settings:
 
 The Discord status uses the local connection that Discord opens for games, so it also reaches other clients that offer the same connection, such as [Serein](https://github.com/ViceVerse-cz/Serein). It sends an update only when playback changes.
 
+## Android
+
+<img src="docs/android.png" alt="Sidespin on a phone: a song on a turntable in the Record Shop look, and the same song in the Spotify look" width="438" height="450">
+
+The Android app is a first version. It has the ad blocker and the same four looks, and it adds what a phone needs:
+
+- **Music in the background:** the song plays on when you leave the app, with controls in the notification.
+- **Less mobile data:** videos stop at 720p on mobile data. The switch is in the settings, at the top right.
+- **Smaller picture while hidden:** after 10 seconds in the background a video drops to 144p, and returns to its quality when you come back.
+- **Lyrics that follow the song**, off until you turn them on.
+
+The Discord status, Your Stats, learning autoplay, and timed comments are only in the Windows app. So far it has been tested on one phone, a Redmi Note 14 Pro 5G with Android 15. Signing in with Google has not been tested yet.
+
 ## Performance
 
-<img src="docs/performance.svg" alt="Memory chart in MB for Brave, original Brave Rust, and YouTube Player. Music, minimized: 356, 338, 238. Music, visible: 405, 399, 291. Video, minimized: 482, 442, 321. Video, visible: 600, 501, 439." width="880" height="602">
+<img src="docs/performance.svg" alt="Memory chart in MB for Brave, original Brave Rust, and Sidespin. Music, minimized: 356, 338, 238. Music, visible: 405, 399, 291. Video, minimized: 482, 442, 321. Video, visible: 600, 501, 439." width="880" height="602">
 
-Version 0.1.0, which still dropped hidden video to 144p, measured on 23 December 2026 on a Ryzen 5 5600G with 16 GB of RAM, integrated graphics, and Windows 11. Every app played the same song and the same video, signed out, in a separate test profile. YouTube Player figures and the Brave music figures are averages of two runs, the others are single runs.
+Version 0.1.0, which still dropped hidden video to 144p, measured on 23 December 2026 on a Ryzen 5 5600G with 16 GB of RAM, integrated graphics, and Windows 11. Every app played the same song and the same video, signed out, in a separate test profile. Sidespin figures and the Brave music figures are averages of two runs, the others are single runs.
 
 The raw data is in [`benchmarks/results.csv`](benchmarks/results.csv), and [`benchmarks/`](benchmarks/README.md) explains how to repeat the test.
 
 ## Get started
 
-**[Download the installer](https://github.com/ekslimau/YouTube-Player/releases/latest)** for Windows 10 or 11 (64-bit). It adds a desktop icon and needs no administrator rights. The installer is not code-signed, so Windows SmartScreen may show a warning.
+Both apps are on the **[download page](https://github.com/ekslimau/Sidespin/releases/latest)**.
+
+**Windows 10 or 11 (64-bit):** run `Sidespin-Setup.exe`. It adds a desktop icon and needs no administrator rights. The installer is not code-signed, so Windows SmartScreen may show a warning.
+
+**Android 8 or newer (64-bit ARM):** open `Sidespin.apk` on the phone and allow the install when Android asks. The app is not on Google Play and does not update itself.
 
 ### Build it yourself
 
 You need Windows 10 or 11, [Rust](https://rustup.rs) (MSVC), and the C++ Build Tools with the Windows SDK.
 
 ```powershell
-git clone https://github.com/ekslimau/YouTube-Player.git
-cd YouTube-Player
+git clone https://github.com/ekslimau/Sidespin.git
+cd Sidespin
 cargo build --release
-.\target\release\youtube-player.exe
+.\target\release\sidespin.exe
 ```
 
-To build the installer, install [Inno Setup](https://jrsoftware.org/isinfo.php) and compile [`installer/youtube-player.iss`](installer/youtube-player.iss) after the release build. It creates `target\installer\YouTube-Player-Setup.exe`, which adds desktop and Start menu shortcuts and an uninstaller, without administrator rights.
+To build the installer, install [Inno Setup](https://jrsoftware.org/isinfo.php) and compile [`installer/sidespin.iss`](installer/sidespin.iss) after the release build. It creates `target\installer\Sidespin-Setup.exe`, which adds desktop and Start menu shortcuts and an uninstaller, without administrator rights.
 
-Sign-in data and cache are stored in `%LOCALAPPDATA%\YouTubeRingan`.
+For Android, run `android/build.sh` in Git Bash. The first lines of the file list the tools it needs.
+
+Sign-in data and cache are stored in `%LOCALAPPDATA%\YouTubeRingan`. The folder keeps its name from before the app was called Sidespin, so nobody has to sign in again.
 
 ## Inside the repository
 
@@ -106,7 +127,8 @@ Sign-in data and cache are stored in `%LOCALAPPDATA%\YouTubeRingan`.
 | [`src/settings.rs`](src/settings.rs) | Checks and saves the settings |
 | [`src/presence.rs`](src/presence.rs) | Discord status |
 | [`tools/build-resources.mjs`](tools/build-resources.mjs) | Rebuilds `assets/resources.json` |
-| [`installer/`](installer/youtube-player.iss) | Windows installer script |
+| [`android/`](android) | Android app, which shares the looks, the lyrics, and the ad blocker |
+| [`installer/`](installer/sidespin.iss) | Windows installer script |
 | [`benchmarks/`](benchmarks/README.md) | Performance script and results |
 
 Changes are listed in the [changelog](CHANGELOG.md).
