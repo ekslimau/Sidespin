@@ -118,9 +118,9 @@ mod tests {
 
     #[test]
     fn script_has_scriptlets_and_css_per_host() {
-        let s = build_script("youtube.com##+js(json-prune, playerResponse.adPlacements)\nwww.youtube.com###masthead-ad\n");
+        let s = build_script("youtube.com##+js(json-prune, playerResponse.adPlacements)\nyoutube.com##+js(brave-video-bg-play)\nwww.youtube.com###masthead-ad\n");
         let (www, music) = s.split_once("'music.youtube.com'").unwrap();
-        assert!(www.contains("playerResponse.adPlacements") && www.contains("#masthead-ad"));
+        assert!(www.contains("playerResponse.adPlacements") && www.contains("visibilitychange") && www.contains("#masthead-ad"));
         assert!(music.contains("playerResponse.adPlacements") && !music.contains("#masthead-ad"));
     }
 }

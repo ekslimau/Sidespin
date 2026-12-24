@@ -1,5 +1,5 @@
-// Builds assets/resources.json for adblock-rust: uBlock Origin's scriptlets and
-// redirect resources (from its latest release) plus Brave's own extra resources.
+// Builds assets/resources.json for adblock-rust: uBlock Origin's scriptlets
+// (from its latest release) plus Brave's own.
 //
 // uBO's scriptlets are ES modules that register themselves when imported, so we
 // import them in Node and serialize what they registered — the same approach
@@ -7,12 +7,12 @@
 //
 //   node tools/build-resources.mjs
 //
-// Output licenses: uBlock Origin scriptlets/resources are GPL-3.0; Brave's
+// Output licenses: uBlock Origin scriptlets are GPL-3.0; Brave's
 // resources are MPL-2.0. See assets/THIRD_PARTY_NOTICES.md.
 
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { join, dirname, extname } from 'node:path';
+import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
@@ -31,20 +31,6 @@ async function bytes(url) {
   return Buffer.from(await r.arrayBuffer());
 }
 
-const MIME = {
-  '.js': 'application/javascript',
-  '.html': 'text/html',
-  '.gif': 'image/gif',
-  '.png': 'image/png',
-  '.mp3': 'audio/mp3',
-  '.mp4': 'video/mp4',
-  '.css': 'text/css',
-  '.json': 'application/json',
-  '.xml': 'text/xml',
-  '.txt': 'text/plain',
-  '': 'text/plain',
-};
-
 const tag = (await json('https://api.github.com/repos/gorhill/uBlock/releases/latest')).tag_name;
 console.log(`uBlock Origin release: ${tag}`);
 const raw = (p) => `https://raw.githubusercontent.com/gorhill/uBlock/${tag}/${p}`;
@@ -62,9 +48,6 @@ async function mirrorDir(dir) {
   }
 }
 await mirrorDir('src/js/resources');
-await mirrorDir('src/web_accessible_resources');
-const rr = join(work, 'src/js/redirect-resources.js');
-if (!existsSync(rr)) await writeFile(rr, await bytes(raw('src/js/redirect-resources.js')));
 
 // Some modules import files outside src/js/resources: follow relative imports until none are missing.
 import { readdir } from 'node:fs/promises';
@@ -118,28 +101,13 @@ for (const s of builtinScriptlets) {
 }
 const scriptletCount = resources.size;
 
-// 2) Redirect resources (noop.js, 1x1.gif, googletagservices_gpt.js, ...)
-const redirects = (await import(pathToFileURL(rr).href)).default;
-let redirectCount = 0;
-for (const [name, details] of redirects) {
-  const file = join(work, 'src/web_accessible_resources', name);
-  if (!existsSync(file)) continue;
-  if (resources.has(name)) continue; // never shadow a scriptlet
-  const alias = details.alias ? (Array.isArray(details.alias) ? details.alias : [details.alias]) : [];
-  resources.set(name, {
-    name,
-    aliases: alias,
-    kind: { mime: MIME[extname(name)] ?? 'text/plain' },
-    content: (await readFile(file)).toString('base64'),
-  });
-  redirectCount++;
-}
-
-// 3) Brave's own resources (override uBO entries with the same name, like Brave does)
+// 2) Brave's own scriptlets. The rest of its list is for Twitch, consent dialogs and other sites. Redirect resources
+// are left out as well: they answer blocked requests, and the player only uses page rules (see shields.rs).
 const brave = await json('https://raw.githubusercontent.com/brave/adblock-resources/master/dist/resources.json');
-for (const r of brave) resources.set(r.name, r);
+const own = brave.filter((r) => r.name.startsWith('brave-'));
+for (const r of own) resources.set(r.name, r);
 
 await mkdir(dirname(OUT), { recursive: true });
 await writeFile(OUT, JSON.stringify([...resources.values()]));
-console.log(`scriptlets: ${scriptletCount} (${trusted} trusted), redirects: ${redirectCount}, brave: ${brave.length}`);
+console.log(`scriptlets: ${scriptletCount} (${trusted} trusted), brave: ${own.length}`);
 console.log(`wrote ${OUT} (${resources.size} resources)`);
