@@ -109,9 +109,9 @@
     :is(.ytr-art, .ytr-poster)::before { content: ""; position: absolute; z-index: 1; top: -13px; left: 34%; width: 88px; height: 27px; background: #ffe98acc; transform: rotate(-5deg); }
     .ytr-hero .ytr-art b { position: absolute; z-index: 1; right: -8px; bottom: -10px; max-width: 105%; box-sizing: border-box; padding: 5px 10px; background: #15120f; color: #fff; font: 400 16px/1.25 var(--ytr-disp); transform: rotate(8deg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ytr-hero .ytr-art2 b { background: #ffd400; color: #15120f; transform: rotate(-9.6deg); }
-    .ytr-shelf { position: relative; display: flex; gap: 44px; padding-top: 24px; margin-bottom: 52px; }
+    .ytr-shelf { position: relative; display: flex; justify-content: space-between; gap: 44px; padding-top: 24px; margin-bottom: 52px; }
     .ytr-shelf::after { content: ""; position: absolute; left: -32px; right: -16px; bottom: -26px; height: 26px; background: repeating-linear-gradient(91deg, transparent 0 9px, #0002 9px 11px, transparent 11px 27px), ${PLANK}; box-shadow: 0 18px 24px #0008; pointer-events: none; }
-    .ytr-shelf button { position: relative; flex: 1 1 0; min-width: 0; max-width: 270px; aspect-ratio: 1; padding: 0; background: none; border-radius: 0; isolation: isolate; }
+    .ytr-shelf button { position: relative; flex: 1 1 0; min-width: 0; max-width: 400px; aspect-ratio: 1; padding: 0; background: none; border-radius: 0; isolation: isolate; }
     .ytr-shelf button:hover { filter: none; z-index: 1; }
     .ytr-shelf button::before { content: ""; position: absolute; z-index: -1; inset: 3%; border-radius: 50%; background: ${RECORD}; transform: translateX(12%); }
     .ytr-shelf i { position: absolute; inset: 0; background: var(--art) center / cover; box-shadow: inset 0 1px 0 #fff5, 8px 4px 16px #0009; }

@@ -96,7 +96,7 @@
     @media (min-width: 936px) { ytmusic-player-page:not([player-fullscreened]) #side-panel.ytmusic-player-page { width: 42%; max-width: none; margin-left: 40px; } }`;
 
   const LOOK = `
-    ${face('Gabarito', '550 900', 'gabarito/v9/QGYtz_0dZAGKJJ4t3HtoW4U', 'gabarito/v9/QGYtz_0dZAGKJJ4t3HtmW4XUng')}
+    ${face('Gabarito', '650 900', 'gabarito/v9/QGYtz_0dZAGKJJ4t3HtoW4U', 'gabarito/v9/QGYtz_0dZAGKJJ4t3HtmW4XUng')}
     ${textFont('Gabarito, "Segoe UI", sans-serif')}
     html { --ytr-acc: var(--ytr-art-accent, #1ed760); --ytr-accfg: var(--ytr-art-fg, #000); --ytr-frame: #000; --ytr-soft: #2a2a2a; --ytr-field: #1f1f1f; --ytr-tile: #ffffff12; --ytr-r: 6px; --ytr-btn: 99px; }
     ytr-controls { --on: var(--ytr-art-accent, #1ed760); --onfg: var(--ytr-art-fg, #000); --bg: #282828; --accent: var(--ytr-art-accent, #1ed760); }
