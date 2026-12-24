@@ -10,6 +10,7 @@ mod presence;
 mod settings;
 mod shields;
 mod sponsor;
+mod genres;
 mod lyrics;
 mod stats;
 mod tray;
@@ -55,12 +56,19 @@ pub enum UserEvent {
     Update(update::Release),
     Sponsor { video_id: String, segments: Option<Vec<sponsor::Segment>> },
     Lyrics { id: String, lrc: Option<String>, plain: Option<String> },
+    Genres(Vec<(String, String)>),
     TrayShow,
     TrayPlayPause,
     TrayQuit,
 }
 
 pub fn data_dir() -> PathBuf {
+    // Tests save too, and must never reach the data of the installed app.
+    if cfg!(test) {
+        let dir = std::env::temp_dir().join("sidespin-tests");
+        let _ = std::fs::create_dir_all(&dir);
+        return dir;
+    }
     let dir = std::env::var_os("YTRINGAN_DATA").map(PathBuf::from).unwrap_or_else(|| {
         std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("YouTubeRingan")
     });
@@ -308,6 +316,9 @@ fn main() {
                 if m.get("getStats").is_some() || m.get("clearStats").is_some() {
                     let summary = stats.summary_json(stats::now_unix());
                     let _ = webview.evaluate_script(&format!("window.__ytrStats?.({summary})"));
+                    if settings.borrow().genres {
+                        genres::lookup_async(stats.artists_without_genre(), event_loop_proxy.clone());
+                    }
                 }
                 if let Some(on) = m["recording"].as_bool() {
                     recording.set(on);
@@ -366,6 +377,11 @@ fn main() {
             }
             Event::UserEvent(UserEvent::Lyrics { id, lrc, plain }) => {
                 let _ = webview.evaluate_script(&format!("window.__ytrLyrics?.({},{},{})", json!(id), json!(lrc), json!(plain)));
+            }
+            Event::UserEvent(UserEvent::Genres(found)) => {
+                stats.set_genres(found);
+                let summary = stats.summary_json(stats::now_unix());
+                let _ = webview.evaluate_script(&format!("window.__ytrStats?.({summary})"));
             }
             Event::UserEvent(UserEvent::TrayShow) => {
                 in_tray = false;

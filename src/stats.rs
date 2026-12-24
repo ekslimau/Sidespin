@@ -21,6 +21,10 @@ struct Entry {
     artist: String,
     plays: u64,
     seconds: u64,
+    /// Address of the cover, empty when unknown.
+    art: String,
+    /// YouTube's own category. Only videos have a useful one.
+    category: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -28,6 +32,8 @@ struct ArtistEntry {
     name: String,
     plays: u64,
     seconds: u64,
+    /// None until it was looked up, empty when the catalog does not know the artist.
+    genre: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -46,6 +52,8 @@ struct ActiveTrack {
     play_id: u64,
     title: String,
     artist: String,
+    art: String,
+    category: String,
     accumulated: u64,
     counted: bool,
     running_since: Option<u64>,
@@ -108,6 +116,8 @@ impl Stats {
         };
         let artist = clean_text(playing["artist"].as_str()).unwrap_or_else(|| "Unknown".into());
         let play_id = playing["playId"].as_u64().unwrap_or(0);
+        let art = playing["art"].as_str().filter(|u| valid_art(u)).unwrap_or_default().to_string();
+        let category = clean_text(playing["category"].as_str()).filter(|_| !music).unwrap_or_default();
 
         let same_play = self.active.as_ref().is_some_and(|a| {
             a.music == music && a.title == title && a.artist == artist && (play_id == 0 || a.play_id == play_id)
@@ -119,6 +129,13 @@ impl Stats {
                 if a.running_since.is_none() {
                     a.running_since = Some(now);
                 }
+                // Both can arrive after the first report of a song.
+                if !art.is_empty() {
+                    a.art = art;
+                }
+                if !category.is_empty() {
+                    a.category = category;
+                }
             }
         } else {
             self.settle_active(now);
@@ -127,6 +144,8 @@ impl Stats {
                 play_id,
                 title,
                 artist,
+                art,
+                category,
                 accumulated: 0,
                 counted: false,
                 running_since: Some(now),
@@ -168,15 +187,19 @@ impl Stats {
         let track = bucket.tracks.entry(track_key).or_insert_with(|| Entry {
             title: active.title.clone(),
             artist: active.artist.clone(),
-            plays: 0,
-            seconds: 0,
+            ..Entry::default()
         });
         track.seconds += delta;
+        if !active.art.is_empty() {
+            track.art.clone_from(&active.art);
+        }
+        if !active.category.is_empty() {
+            track.category.clone_from(&active.category);
+        }
 
         let artist_entry = bucket.artists.entry(active.artist.clone()).or_insert_with(|| ArtistEntry {
             name: active.artist.clone(),
-            plays: 0,
-            seconds: 0,
+            ..ArtistEntry::default()
         });
         artist_entry.seconds += delta;
 
@@ -198,6 +221,22 @@ impl Stats {
             "video": self.video.summary_json(),
             "achievements": self.achievements_json(),
         })
+    }
+
+    /// The artists heard most that were not looked up yet. Few at a time: the catalog allows about 20 requests a minute.
+    pub fn artists_without_genre(&self) -> Vec<String> {
+        let mut artists: Vec<_> = self.music.artists.values().filter(|a| a.genre.is_none() && a.seconds >= PLAY_THRESHOLD_SECS).collect();
+        artists.sort_by_key(|a| std::cmp::Reverse(a.seconds));
+        artists.into_iter().take(8).map(|a| a.name.clone()).collect()
+    }
+
+    pub fn set_genres(&mut self, found: Vec<(String, String)>) {
+        for (artist, genre) in found {
+            if let Some(a) = self.music.artists.get_mut(&artist) {
+                a.genre = Some(genre);
+                self.dirty = true;
+            }
+        }
     }
 
     pub fn achievements_json(&self) -> Value {
@@ -260,6 +299,23 @@ impl Bucket {
         artists.sort_by(|a, b| b.plays.cmp(&a.plays).then(b.seconds.cmp(&a.seconds)));
         artists.truncate(5);
 
+        let mut genres: HashMap<&str, u64> = HashMap::new();
+        for (name, seconds) in self
+            .artists
+            .values()
+            .filter_map(|a| Some((a.genre.as_deref()?, a.seconds)))
+            .chain(self.tracks.values().map(|t| (t.category.as_str(), t.seconds)))
+            .filter(|(name, _)| !name.is_empty())
+        {
+            *genres.entry(name).or_default() += seconds;
+        }
+        let mut genres: Vec<_> = genres.into_iter().collect();
+        genres.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        // An artist is shown with the cover of their most played song.
+        let artist_art = |name: &str| {
+            self.tracks.values().filter(|t| t.artist == name && !t.art.is_empty()).max_by_key(|t| (t.plays, t.seconds)).map_or("", |t| t.art.as_str())
+        };
+
         let avg_session = if self.sessions > 0 { self.seconds / self.sessions } else { 0 };
         json!({
             "seconds": self.seconds,
@@ -267,11 +323,12 @@ impl Bucket {
             "sessions": self.sessions,
             "avgSession": avg_session,
             "topTracks": tracks.iter().map(|t| json!({
-                "title": t.title, "artist": t.artist, "plays": t.plays, "seconds": t.seconds
+                "title": t.title, "artist": t.artist, "plays": t.plays, "seconds": t.seconds, "art": t.art
             })).collect::<Vec<_>>(),
             "topArtists": artists.iter().map(|a| json!({
-                "name": a.name, "plays": a.plays, "seconds": a.seconds
+                "name": a.name, "plays": a.plays, "seconds": a.seconds, "art": artist_art(&a.name)
             })).collect::<Vec<_>>(),
+            "genres": genres.iter().map(|(name, seconds)| json!({ "name": name, "seconds": seconds })).collect::<Vec<_>>(),
         })
     }
 
@@ -279,12 +336,12 @@ impl Bucket {
         let tracks: Map<String, Value> = self
             .tracks
             .iter()
-            .map(|(k, t)| (k.clone(), json!({ "title": t.title, "artist": t.artist, "plays": t.plays, "seconds": t.seconds })))
+            .map(|(k, t)| (k.clone(), json!({ "title": t.title, "artist": t.artist, "plays": t.plays, "seconds": t.seconds, "art": t.art, "category": t.category })))
             .collect();
         let artists: Map<String, Value> = self
             .artists
             .iter()
-            .map(|(k, a)| (k.clone(), json!({ "name": a.name, "plays": a.plays, "seconds": a.seconds })))
+            .map(|(k, a)| (k.clone(), json!({ "name": a.name, "plays": a.plays, "seconds": a.seconds, "genre": a.genre })))
             .collect();
         json!({
             "seconds": self.seconds,
@@ -315,6 +372,8 @@ impl Bucket {
                             artist: artist.into(),
                             plays: t["plays"].as_u64().unwrap_or(0),
                             seconds: t["seconds"].as_u64().unwrap_or(0),
+                            art: t["art"].as_str().filter(|u| valid_art(u)).unwrap_or_default().into(),
+                            category: t["category"].as_str().unwrap_or_default().into(),
                         },
                     );
                 }
@@ -329,6 +388,7 @@ impl Bucket {
                             name: name.into(),
                             plays: a["plays"].as_u64().unwrap_or(0),
                             seconds: a["seconds"].as_u64().unwrap_or(0),
+                            genre: a["genre"].as_str().map(str::to_string),
                         },
                     );
                 }
@@ -336,6 +396,12 @@ impl Bucket {
         }
         b
     }
+}
+
+/// Covers come from YouTube's own picture servers.
+fn valid_art(url: &str) -> bool {
+    let host = url.strip_prefix("https://").and_then(|u| u.split('/').next()).unwrap_or_default();
+    url.len() <= 300 && [".ytimg.com", ".googleusercontent.com", ".ggpht.com"].iter().any(|h| host.ends_with(h))
 }
 
 fn clean_text(raw: Option<&str>) -> Option<String> {
@@ -388,6 +454,24 @@ mod tests {
     }
 
     #[test]
+    fn keeps_covers_and_adds_up_genres() {
+        let mut s = Stats::default();
+        let song = |title: &str, art: &str| json!({ "music": true, "title": title, "artist": "Kai", "art": art, "category": "Music", "playId": 1 });
+        s.on_report(&song("Blue", "https://lh3.googleusercontent.com/a=w544-h544"), true, 1000);
+        s.on_report(&song("Red", "https://evil.example/a.jpg"), true, 1040);
+        s.on_report(&json!({ "music": false, "title": "Clip", "artist": "Kai", "category": "Gaming", "playId": 2 }), true, 1100);
+        s.on_report(&Value::Null, true, 1150);
+        assert_eq!(s.artists_without_genre(), ["Kai"]);
+        s.set_genres(vec![("Kai".into(), "K-Pop".into())]);
+        assert!(s.artists_without_genre().is_empty());
+        let v = Stats::from_json(&s.to_storage_json()).summary_json(1150);
+        assert_eq!(v["music"]["topTracks"][0]["art"], "");
+        assert_eq!(v["music"]["topArtists"][0]["art"], "https://lh3.googleusercontent.com/a=w544-h544");
+        assert_eq!(v["music"]["genres"], json!([{ "name": "K-Pop", "seconds": 100 }]));
+        assert_eq!(v["video"]["genres"], json!([{ "name": "Gaming", "seconds": 50 }]));
+    }
+
+    #[test]
     fn long_playback_without_events_counts_fully() {
         let mut s = Stats::default();
         s.on_report(&json!({ "music": false, "title": "Mix", "artist": "Channel", "playId": 1 }), true, 1000);
@@ -412,7 +496,7 @@ mod tests {
         s.music.seconds = 360_000;
         s.music.plays = 120;
         s.music.sessions = 20;
-        s.music.tracks.insert("Fav\0Band".into(), Entry { title: "Fav".into(), artist: "Band".into(), plays: 10, seconds: 2400 });
+        s.music.tracks.insert("Fav\0Band".into(), Entry { title: "Fav".into(), artist: "Band".into(), plays: 10, seconds: 2400, ..Entry::default() });
         let list = s.achievements_json();
         let arr = list.as_array().unwrap();
         let by_id = |id: &str| arr.iter().find(|a| a["id"] == id).unwrap();

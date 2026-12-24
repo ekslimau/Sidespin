@@ -371,6 +371,7 @@
       title: meta.title,
       artist: meta.artist,
       art: meta.artwork?.at(-1)?.src,
+      category: controls.getPlayerResponse?.()?.microformat?.playerMicroformatRenderer?.category,
       start: Math.round(start),
       end: Number.isFinite(end) ? Math.round(end) : null,
       playId: playSeq,

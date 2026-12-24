@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Your Stats shows covers: the most played song as a record, artists and channels as round pictures, and videos as thumbnails.
+- Achievements are colored records that you collect, with a ring that fills up for the ones to come.
+
+### Added
+- Top categories for videos, and top genres for music. Genres are off until you turn them on, because artist names are sent to the iTunes catalog.
+
 ## 0.5.0 (24 December 2026)
 
 YouTube Player is now **Sidespin**, with a new icon. The installer replaces the old version and keeps your sign-in and settings.

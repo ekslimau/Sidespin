@@ -66,6 +66,8 @@ pub struct Settings {
     pub bg_dim: u8,
     /// Records local listening statistics (can be disabled or cleared anytime).
     pub stats_enabled: bool,
+    /// Off by default: sends artist names to the iTunes catalog to find their genres.
+    pub genres: bool,
     pub keys: [Key; 3],
 }
 
@@ -86,6 +88,7 @@ impl Default for Settings {
             season: "auto".into(),
             bg_dim: 72,
             stats_enabled: true,
+            genres: false,
             keys: [ctrl('1'), ctrl('2'), ctrl('D')],
         }
     }
@@ -145,6 +148,9 @@ impl Settings {
         if let Some(on) = v["statsEnabled"].as_bool() {
             self.stats_enabled = on;
         }
+        if let Some(on) = v["genres"].as_bool() {
+            self.genres = on;
+        }
         let mut keys = self.keys;
         for (key, name) in keys.iter_mut().zip(ACTIONS) {
             *key = Key::parse(&v["keys"][name]).unwrap_or(*key);
@@ -157,7 +163,7 @@ impl Settings {
     pub fn to_json(&self) -> Value {
         let keys: serde_json::Map<_, _> =
             ACTIONS.iter().zip(self.keys).map(|(n, k)| (n.to_string(), json!({ "mods": k.mods, "vk": k.vk }))).collect();
-        json!({ "theme": self.theme, "discord": self.discord, "closeToTray": self.close_to_tray, "sponsorBlock": self.sponsor_block, "syncedLyrics": self.synced_lyrics, "freshAutoplay": self.fresh_autoplay, "timedComments": self.timed_comments, "smoothFade": self.smooth_fade, "audioQuality": self.audio_quality, "dynamicColor": self.dynamic_color, "season": self.season, "bgDim": self.bg_dim, "statsEnabled": self.stats_enabled, "keys": keys })
+        json!({ "theme": self.theme, "discord": self.discord, "closeToTray": self.close_to_tray, "sponsorBlock": self.sponsor_block, "syncedLyrics": self.synced_lyrics, "freshAutoplay": self.fresh_autoplay, "timedComments": self.timed_comments, "smoothFade": self.smooth_fade, "audioQuality": self.audio_quality, "dynamicColor": self.dynamic_color, "season": self.season, "bgDim": self.bg_dim, "statsEnabled": self.stats_enabled, "genres": self.genres, "keys": keys })
     }
 }
 
