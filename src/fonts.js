@@ -50,6 +50,9 @@
     list: (look) => Object.entries(PAIRS[look] || {}).map(([id, p]) => [id, p.name || p.title]),
     current: stored,
     choose: (look, id) => { localStorage.setItem(`ytr-font-${look}`, id); window.__ytrFonts.apply(look); },
-    apply: (look) => document.documentElement?.setAttribute('ytr-font', stored(look)),
+    apply: (look) => {
+      document.documentElement?.setAttribute('ytr-font', stored(look));
+      window.__ytrFitTitle?.();
+    },
   };
 })();

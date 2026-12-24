@@ -53,13 +53,40 @@
     hero = el('section', { className: 'ytr-hero', ariaLabel: 'Pick of the day' },
       poster(a, 'ytr-art'), ...(b ? [poster(b, 'ytr-art ytr-art2')] : []),
       el('div', { className: 'ytr-hero-text' },
-        el('h2', {}, a.title), el('p', {}, a.by),
+        el('h2', { title: a.title }, a.title), el('p', {}, a.by),
         el('div', { className: 'ytr-hero-now' }, el('i', { className: 'ytr-meter' }), el('button', { type: 'button', onclick: a.play }, 'Play'))),
       el('div', { className: 'ytr-shelf' }, ...shelf.map((p) => withArt(el('button', { type: 'button', title: p.title, ariaLabel: `Play ${p.title}`, onclick: p.play }, el('i')), p))));
-    // A long title gets smaller letters, so that it stays on two lines.
-    const widest = Math.max(...a.title.split(' ').map((w) => w.length), a.title.length > 11 ? a.title.length * 0.58 : 0);
-    hero.style.setProperty('--fit', Math.max(0.42, Math.min(1, 11 / widest)));
     list.parentElement.insertBefore(hero, list.parentElement.firstChild);
+    window.__ytrFitTitle();
+  };
+  // A long title gets smaller letters, so that it stays on two lines. If that is not enough, it loses its last words:
+  // the room under the second line, for letters like g, would show the top of a third one.
+  const fitTitle = () => {
+    const h2 = hero?.isConnected && $('h2', hero);
+    if (!h2) return;
+    const words = h2.title.split(' ');
+    const widest = Math.max(...words.map((w) => w.length), h2.title.length > 11 ? h2.title.length * 0.58 : 0);
+    const start = Math.max(0.42, Math.min(1, 11 / widest));
+    const text = document.createRange();
+    const tooLong = () => {
+      text.selectNodeContents(h2);
+      return new Set([...text.getClientRects()].map((r) => Math.round(r.top))).size > 2;
+    };
+    h2.textContent = h2.title;
+    hero.style.setProperty('--fit', start);
+    for (let fit = start; tooLong() && fit > 0.42;) hero.style.setProperty('--fit', fit = Math.max(0.42, fit * 0.93));
+    // Smaller letters do not help where the width follows the letters.
+    if (tooLong()) hero.style.setProperty('--fit', start);
+    while (tooLong() && words.length > 1) {
+      words.pop();
+      h2.textContent = `${words.join(' ').replace(/[\s,.:;([–-]+$/, '')}…`;
+    }
+  };
+  window.addEventListener('resize', fitTitle);
+  // Also called by fonts.js: another look or font has other widths.
+  window.__ytrFitTitle = () => {
+    fitTitle();
+    document.fonts.ready.then(fitTitle);
   };
 
   // The side bar knows a playlist's name but not its cover. One request brings all of them.
