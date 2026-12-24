@@ -88,6 +88,7 @@ fn start() {
         .with_background_color((15, 15, 15, 255))
         .with_devtools(cfg!(debug_assertions))
         .with_initialization_script_for_main_only(include_str!("player.js"), true)
+        .with_initialization_script_for_main_only(include_str!("saver.js"), true)
         .with_initialization_script_for_main_only(looks, true)
         .with_initialization_script_for_main_only(shields, true)
         .with_ipc_handler(move |req| {

@@ -45,6 +45,11 @@ class Settings(context: Context) {
         get() = store.getBoolean("lyrics", false)
         set(value) = store.edit().putBoolean("lyrics", value).apply()
 
+    /** At most 720p on a network that the user pays for by the megabyte. */
+    var saveData: Boolean
+        get() = store.getBoolean("saveData", true)
+        set(value) = store.edit().putBoolean("saveData", value).apply()
+
     fun json() = JSONObject().put("look", look.id).put("syncedLyrics", lyrics).toString()
 }
 
@@ -65,7 +70,7 @@ class TopBar(private val activity: Activity, open: (music: Boolean) -> Unit, set
     private val tabs = LinearLayout(activity)
     private val more = ImageButton(activity).apply {
         setImageResource(R.drawable.look)
-        contentDescription = "Look and lyrics"
+        contentDescription = "Look, lyrics and data"
         setOnClickListener { settings() }
     }
     private val plank = View(activity)
@@ -117,7 +122,7 @@ class TopBar(private val activity: Activity, open: (music: Boolean) -> Unit, set
     }
 }
 
-/** The looks and the lyrics switch, in a panel at the bottom of the screen. */
+/** The looks and the switches, in a panel at the bottom of the screen. */
 fun Activity.showSettings(settings: Settings, changed: () -> Unit) {
     val look = settings.look
     val dialog = Dialog(this)
@@ -158,22 +163,24 @@ fun Activity.showSettings(settings: Settings, changed: () -> Unit) {
         row.addView(label(choice.label, 17f).apply { setPadding(dp(16), 0, 0, 0) })
         panel.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(4) })
     }
-    panel.addView(Switch(this).apply {
-        text = "Synced lyrics from lrclib.net"
+    fun toggle(label: String, on: Boolean, set: (Boolean) -> Unit) = panel.addView(Switch(this).apply {
+        text = label
         textSize = 17f
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(look.text)
         minHeight = dp(56)
         setPadding(dp(8), 0, dp(8), 0)
-        isChecked = settings.lyrics
+        isChecked = on
         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
         thumbTintList = ColorStateList(states, intArrayOf(look.accent, look.text))
         trackTintList = ColorStateList(states, intArrayOf(look.accent and 0x80ffffff.toInt(), look.field))
-        setOnCheckedChangeListener { _, on ->
-            settings.lyrics = on
+        setOnCheckedChangeListener { _, value ->
+            set(value)
             changed()
         }
     }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+    toggle("Synced lyrics from lrclib.net", settings.lyrics) { settings.lyrics = it }
+    toggle("Up to 720p on mobile data", settings.saveData) { settings.saveData = it }
     dialog.setContentView(android.widget.ScrollView(this).apply { addView(panel) })
     dialog.window?.apply {
         setBackgroundDrawableResource(android.R.color.transparent)

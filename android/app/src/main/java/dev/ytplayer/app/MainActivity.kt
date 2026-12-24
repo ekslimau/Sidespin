@@ -6,9 +6,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.system.Os
 import android.view.Gravity
 import android.view.View
@@ -35,12 +40,35 @@ class MainActivity : WryActivity() {
         TopBar(
             this,
             open = { music -> PlayerService.webView?.loadUrl(if (music) "https://music.youtube.com/" else "https://m.youtube.com/") },
-            settings = { showSettings(settings) { bar.show(look = settings.look); sendSettings() } },
+            settings = { showSettings(settings) { bar.show(look = settings.look); sendSettings(); sendSaver() } },
         )
     }
 
     private fun sendSettings() {
         PlayerService.webView?.evaluateJavascript("window.__ytrApp?.(${settings.json()})", null)
+    }
+
+    private var metered = false
+
+    /** What saver.js needs to choose the picture quality. */
+    private fun sendSaver() {
+        val state = JSONObject().put("hidden", !PlayerService.visible).put("metered", metered).put("saveData", settings.saveData)
+        PlayerService.webView?.evaluateJavascript("window.__ytrSaver?.($state)", null)
+    }
+
+    private fun watchNetwork() {
+        val networks = getSystemService(ConnectivityManager::class.java)
+        metered = networks.isActiveNetworkMetered
+        AppLog.add("network: metered=$metered")
+        networks.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                val now = !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                if (now == metered) return
+                metered = now
+                AppLog.add("network: metered=$metered")
+                sendSaver()
+            }
+        }, Handler(Looper.getMainLooper()))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,6 +87,7 @@ class MainActivity : WryActivity() {
             restart(this)
         }
         started = true
+        watchNetwork()
         AppLog.add(AppLog.lastExit())
         AppLog.add("start: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, WebView $version, ${AppLog.battery()}")
         setContentView(TextView(this).apply {
@@ -84,7 +113,12 @@ class MainActivity : WryActivity() {
             WebViewCompat.addWebMessageListener(webView, "ytrHost", sites) { _, message, _, mainFrame, _ ->
                 if (mainFrame) runCatching { JSONObject(message.data ?: "") }.onSuccess {
                     // Each new page asks for the settings once.
-                    if (it.has("hello")) sendSettings() else PlayerService.onReport(this, it)
+                    if (it.has("hello")) {
+                        sendSettings()
+                        sendSaver()
+                    } else {
+                        PlayerService.onReport(this, it)
+                    }
                 }
             }
         } else {
@@ -166,11 +200,13 @@ class MainActivity : WryActivity() {
     override fun onStart() {
         super.onStart()
         PlayerService.visible = true
+        sendSaver()
     }
 
     override fun onStop() {
         super.onStop()
         PlayerService.visible = false
+        sendSaver()
         AppLog.add("app hidden, playing=${PlayerService.playing}, ${AppLog.battery()}")
     }
 
