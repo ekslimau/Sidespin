@@ -239,6 +239,18 @@ impl Stats {
         }
     }
 
+    /// Covers the page found for songs and videos that were recorded without one.
+    pub fn set_covers(&mut self, found: &Value) {
+        for c in found.as_array().into_iter().flatten() {
+            let (Some(title), Some(artist), Some(art)) = (c["title"].as_str(), c["artist"].as_str(), c["art"].as_str()) else { continue };
+            let bucket = if c["music"] == true { &mut self.music } else { &mut self.video };
+            if let Some(t) = bucket.tracks.get_mut(&format!("{title}\0{artist}")).filter(|t| t.art.is_empty() && valid_art(art)) {
+                t.art = art.into();
+                self.dirty = true;
+            }
+        }
+    }
+
     pub fn achievements_json(&self) -> Value {
         let total_secs = self.music.seconds + self.video.seconds;
         let total_plays = self.music.plays + self.video.plays;
@@ -316,12 +328,20 @@ impl Bucket {
             self.tracks.values().filter(|t| t.artist == name && !t.art.is_empty()).max_by_key(|t| (t.plays, t.seconds)).map_or("", |t| t.art.as_str())
         };
 
+        // What the panel shows without a cover. Version 0.5.0 did not record them.
+        let mut coverless: Vec<&Entry> = tracks.iter().copied().filter(|t| t.art.is_empty()).collect();
+        for a in artists.iter().filter(|a| artist_art(&a.name).is_empty()) {
+            let best = self.tracks.values().filter(|t| t.artist == a.name).max_by_key(|t| (t.plays, t.seconds));
+            coverless.extend(best.filter(|b| !tracks.contains(b)));
+        }
+
         let avg_session = if self.sessions > 0 { self.seconds / self.sessions } else { 0 };
         json!({
             "seconds": self.seconds,
             "plays": self.plays,
             "sessions": self.sessions,
             "avgSession": avg_session,
+            "coverless": coverless.iter().map(|t| json!({ "title": t.title, "artist": t.artist })).collect::<Vec<_>>(),
             "topTracks": tracks.iter().map(|t| json!({
                 "title": t.title, "artist": t.artist, "plays": t.plays, "seconds": t.seconds, "art": t.art
             })).collect::<Vec<_>>(),
@@ -451,6 +471,25 @@ mod tests {
         let restored = Stats::from_json(&s.to_storage_json());
         assert_eq!(restored.music, s.music);
         assert_eq!(restored.video, s.video);
+    }
+
+    #[test]
+    fn fills_in_missing_covers_only() {
+        let mut s = Stats::default();
+        s.on_report(&json!({ "music": true, "title": "Old", "artist": "Kai", "playId": 1 }), true, 1000);
+        s.on_report(&json!({ "music": true, "title": "New", "artist": "Mina", "playId": 2, "art": "https://yt3.googleusercontent.com/new" }), true, 1040);
+        s.on_report(&Value::Null, true, 1080);
+        assert_eq!(s.music.summary_json()["coverless"], json!([{ "title": "Old", "artist": "Kai" }]));
+        s.set_covers(&json!([
+            { "music": true, "title": "Old", "artist": "Kai", "art": "https://example.com/x.jpg" },
+            { "music": true, "title": "New", "artist": "Mina", "art": "https://yt3.googleusercontent.com/other" },
+            { "music": true, "title": "Unknown", "artist": "Kai", "art": "https://yt3.googleusercontent.com/x" },
+        ]));
+        assert_eq!(s.music.summary_json()["coverless"].as_array().unwrap().len(), 1);
+        s.set_covers(&json!([{ "music": true, "title": "Old", "artist": "Kai", "art": "https://yt3.googleusercontent.com/old" }]));
+        assert_eq!(s.music.summary_json()["coverless"], json!([]));
+        assert_eq!(s.music.tracks["New\0Mina"].art, "https://yt3.googleusercontent.com/new");
+        assert_eq!(s.music.tracks.len(), 2);
     }
 
     #[test]
