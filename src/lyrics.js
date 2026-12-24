@@ -8,8 +8,18 @@
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(`
     .ytr-lyrics { display: none; flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none; box-sizing: border-box; padding: 22vh 12px 34vh 4px; mask: linear-gradient(transparent, #000 14%, #000 80%, transparent); }
-    #side-panel:has(> ${TAB}) > .ytr-lyrics { display: block; }
-    #side-panel:has(> .ytr-lyrics) > ${TAB} { display: none !important; }
+    #side-panel:has(> ${TAB}) > .ytr-lyrics:not(.ytr-plain) { display: block; }
+    #side-panel:has(> .ytr-lyrics:not(.ytr-plain)) > ${TAB} { display: none !important; }
+    /* A song without a Lyrics tab of its own: the tab is opened here, see openTab. */
+    #side-panel[ytr-own] > .ytr-lyrics { display: block; } #side-panel[ytr-own] > #tab-renderer { display: none !important; }
+    #side-panel:has(> .ytr-lyrics) tp-yt-paper-tab[aria-disabled="true"]:nth-of-type(2) { pointer-events: auto !important; cursor: pointer; opacity: 1; }
+    #side-panel:has(> .ytr-lyrics) tp-yt-paper-tab:nth-of-type(2) .tab-content { opacity: 1 !important; }
+    #side-panel[ytr-own] tp-yt-paper-tab:nth-of-type(2) .tab-content { text-decoration: underline; text-underline-offset: 6px; }
+    html[ytr-look="store"] #side-panel[ytr-own] tp-yt-paper-tab { background: none; } html[ytr-look="store"] #side-panel[ytr-own] tp-yt-paper-tab .tab-content { color: #f8eed9 !important; }
+    html[ytr-look="store"] #side-panel[ytr-own] tp-yt-paper-tab:nth-of-type(2) { background: var(--ytr-paper); } html[ytr-look="store"] #side-panel[ytr-own] tp-yt-paper-tab:nth-of-type(2) .tab-content { color: #15120f !important; text-decoration: none; }
+    .ytr-plain { padding-top: 24px; mask: linear-gradient(#000 90%, transparent); }
+    .ytr-plain p { margin: 0; padding: 4px; min-height: .6em; color: #fff; font: 700 clamp(20px, 1.9vw, 30px)/1.3 var(--ytr-disp, inherit); }
+    html[ytr-look="store"] .ytr-plain p { font-weight: 400; color: #f8eed9; }
     .ytr-lyrics button { display: block; width: 100%; padding: 8px 4px; border: 0; background: none; cursor: pointer; text-align: left; text-wrap: balance;
       color: #fff; font-size: clamp(24px, 2.5vw, 40px); line-height: 1.2; font-weight: 800; font-family: var(--ytr-disp, inherit) !important; letter-spacing: -.01em; opacity: .5; transform: scale(.88); transform-origin: 0 50%; }
     .ytr-lyrics span { font-family: inherit !important; }
@@ -31,7 +41,7 @@
     return [...row.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)].map((m) => ({ at: m[1] * 60 + +m[2], text }));
   }).sort((a, b) => a.at - b.at);
 
-  const drop = () => { clearTimeout(timer); list?.remove(); list = null; lines = []; current = -1; };
+  const drop = () => { clearTimeout(timer); $('#side-panel[ytr-own]')?.removeAttribute('ytr-own'); list?.remove(); list = null; lines = []; current = -1; };
 
   const follow = () => {
     clearTimeout(timer);
@@ -51,12 +61,30 @@
     if (next && !v.paused) timer = setTimeout(follow, Math.max(50, (next.at - now) / (v.playbackRate || 1) * 1000));
   };
 
-  window.__ytrLyrics = (id, lrc) => {
+  // Lyrics without times are only read: nothing moves or lights up. YouTube Music's own come first.
+  const showPlain = (text, panel) => {
+    if (!text) return;
+    list = document.createElement('div');
+    list.className = 'ytr-lyrics ytr-plain';
+    list.tabIndex = 0;
+    list.append(...text.split('\n').map((line) => Object.assign(document.createElement('p'), { textContent: line.trim() })));
+    panel.append(list);
+  };
+  const OFF = ':nth-of-type(2)[aria-disabled="true"]';
+  const openTab = (e) => {
+    const tab = e.target.closest?.('ytmusic-player-page tp-yt-paper-tab');
+    const panel = tab && $('#side-panel.ytmusic-player-page');
+    if (panel) panel.toggleAttribute('ytr-own', !!list && tab.matches(OFF));
+  };
+  document.addEventListener('click', openTab, true);
+
+  window.__ytrLyrics = (id, lrc, plain) => {
     if (id !== song) return;
     drop();
-    lines = lrc ? parse(lrc) : [];
     const panel = $('#side-panel.ytmusic-player-page');
-    if (lines.length < 2 || !panel) return drop();
+    if (!panel) return;
+    lines = lrc ? parse(lrc) : [];
+    if (lines.length < 2) { lines = []; return showPlain(plain, panel); }
     list = document.createElement('div');
     list.className = 'ytr-lyrics';
     list.append(...lines.map(({ at, text }) => {
@@ -81,7 +109,11 @@
     drop();
     // Words that name the upload, not the song.
     const title = meta.title.replace(/\s*[([][^)\]]*\b(official|video|audio|lyrics?|visuali[sz]er|m\/?v|remaster(ed)?|hd|4k)\b[^)\]]*[)\]]/gi, '').trim() || meta.title;
-    window.ipc.postMessage(JSON.stringify({ lyrics: { id, title, artist: meta.artist, duration: v.duration } }));
+    // Uploads by others are often called "Artist - Song", and a second artist can hide a match.
+    const [, by, name] = /^(.+?)\s+[-–]\s+(.+)$/.exec(title) || [];
+    const lead = meta.artist.split(/,|&|•/)[0].trim();
+    const names = [[title, meta.artist], [title, lead], ...(by ? [[name, by]] : [])].filter(([t, a], i, all) => t && a && all.findIndex((x) => x.join() === `${t},${a}`) === i);
+    window.ipc.postMessage(JSON.stringify({ lyrics: { id, names, duration: v.duration } }));
   };
 
   // The metadata arrives a moment after the sound.

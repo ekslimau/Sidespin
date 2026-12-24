@@ -10,14 +10,24 @@ const API: &str = "https://lrclib.net/api/";
 /// A version of the song with another length would run out of step.
 const MAX_DRIFT: f64 = 3.0;
 
-/// Answers with the lyrics in LRC format, or None when there are none.
+/// Answers with the lyrics in LRC format, or the plain text when no version has times, or neither.
+/// `names` holds up to three ways to write the title and artist; the first one that has timed lyrics wins.
 pub fn lookup_async(song: &Value, proxy: EventLoopProxy<UserEvent>) {
-    let text = |k: &str| song[k].as_str().filter(|s| !s.is_empty() && s.len() <= 300).map(str::to_string);
-    let (Some(id), Some(title), Some(artist)) = (text("id"), text("title"), text("artist")) else { return };
+    let text = |v: &Value| v.as_str().filter(|s| !s.is_empty() && s.len() <= 300).map(str::to_string);
+    let Some(id) = text(&song["id"]) else { return };
     let Some(seconds) = song["duration"].as_f64().filter(|d| (1.0..=3600.0).contains(d)) else { return };
+    let names: Vec<_> = song["names"].as_array().into_iter().flatten().take(3).filter_map(|n| Some((text(&n[0])?, text(&n[1])?))).collect();
     std::thread::spawn(move || {
-        let lrc = search(&title, &artist).and_then(|found| best(&found, seconds));
-        let _ = proxy.send_event(UserEvent::Lyrics { id, lrc });
+        let (mut lrc, mut plain) = (None, None);
+        for (title, artist) in &names {
+            let Some(found) = search(title, artist) else { continue };
+            lrc = best(&found, "syncedLyrics", seconds);
+            plain = plain.or_else(|| best(&found, "plainLyrics", seconds));
+            if lrc.is_some() {
+                break;
+            }
+        }
+        let _ = proxy.send_event(UserEvent::Lyrics { id, lrc, plain });
     });
 }
 
@@ -37,12 +47,12 @@ fn search(title: &str, artist: &str) -> Option<Value> {
     serde_json::from_str(&body).ok()
 }
 
-/// The synced lyrics whose song length is closest to `seconds`.
-fn best(found: &Value, seconds: f64) -> Option<String> {
+/// The lyrics of this `kind` whose song length is closest to `seconds`.
+fn best(found: &Value, kind: &str, seconds: f64) -> Option<String> {
     found
         .as_array()?
         .iter()
-        .filter_map(|r| Some(((r["duration"].as_f64()? - seconds).abs(), r["syncedLyrics"].as_str()?)))
+        .filter_map(|r| Some(((r["duration"].as_f64()? - seconds).abs(), r[kind].as_str().filter(|l| !l.is_empty())?)))
         .filter(|(drift, _)| *drift <= MAX_DRIFT)
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, lrc)| lrc.to_string())
@@ -62,14 +72,15 @@ mod tests {
     #[test]
     fn takes_the_synced_version_with_the_closest_length() {
         let found = json!([
-            { "duration": 200.0, "syncedLyrics": null },
+            { "duration": 200.0, "syncedLyrics": null, "plainLyrics": "words" },
             { "duration": 260.0, "syncedLyrics": "[00:01.00] live" },
             { "duration": 202.5, "syncedLyrics": "[00:01.00] near" },
             { "duration": 200.5, "syncedLyrics": "[00:01.00] nearest" }
         ]);
-        assert_eq!(best(&found, 200.0).as_deref(), Some("[00:01.00] nearest"));
-        assert_eq!(best(&found, 100.0), None);
-        assert_eq!(best(&json!({ "message": "error" }), 200.0), None);
+        assert_eq!(best(&found, "syncedLyrics", 200.0).as_deref(), Some("[00:01.00] nearest"));
+        assert_eq!(best(&found, "syncedLyrics", 100.0), None);
+        assert_eq!(best(&found, "plainLyrics", 200.0).as_deref(), Some("words"));
+        assert_eq!(best(&json!({ "message": "error" }), "syncedLyrics", 200.0), None);
     }
 
     #[test]
