@@ -66,7 +66,7 @@ pub fn data_dir() -> PathBuf {
     dir
 }
 
-/// The site that was open last time; YouTube Music on the first run.
+/// The site that was open last time, as version 0.4.0 stored it; YouTube Music on the first run.
 fn last_site() -> &'static str {
     match std::fs::read_to_string(data_dir().join("last-site")) {
         Ok(s) if s == YOUTUBE => YOUTUBE,
@@ -97,14 +97,9 @@ fn valid_bg_data_url(s: &str) -> bool {
     !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
 }
 
-fn load_custom_bg() -> Option<String> {
-    let data = std::fs::read_to_string(custom_bg_path()).ok()?;
-    valid_bg_data_url(&data).then_some(data)
-}
-
-fn send_custom_bg(webview: &WebView, bg: Option<&str>) {
-    let arg = bg.and_then(|s| serde_json::to_string(s).ok()).unwrap_or_else(|| "null".into());
-    let _ = webview.evaluate_script(&format!("window.__ytrCustomBg?.({arg})"));
+fn send_custom_bg(webview: &WebView) {
+    let bg = std::fs::read_to_string(custom_bg_path()).ok().filter(|data| valid_bg_data_url(data));
+    let _ = webview.evaluate_script(&format!("window.__ytrCustomBg?.({})", json!(bg)));
 }
 
 /// Validates and builds the startup URL from saved playback state, falling back to `last_site()`.
@@ -131,7 +126,7 @@ fn build_resume_url(url: &str, pos: u64) -> Option<String> {
         let mut params: Vec<String> = query
             .unwrap_or("")
             .split('&')
-            .filter(|kv| !kv.is_empty() && !kv.starts_with("t=") && !kv.starts_with("ytr_t="))
+            .filter(|kv| !kv.is_empty() && !kv.starts_with("t="))
             .map(str::to_string)
             .collect();
         if !params.iter().any(|kv| kv.starts_with("v=") && kv.len() > 2) {
@@ -152,14 +147,11 @@ fn save_resume(v: &Value) {
     let Some(url) = v["url"].as_str() else { return };
     let pos = v["pos"].as_u64().unwrap_or(0).min(86400);
     if let Some(clean) = build_resume_url(url, pos) {
-        let site = if clean.starts_with(YOUTUBE) { YOUTUBE } else { MUSIC };
-        let _ = std::fs::write(data_dir().join("last-site"), site);
         let _ = std::fs::write(resume_path(), json!({ "url": clean, "pos": pos }).to_string());
     }
 }
 
 fn open(url: &str, webview: &WebView) {
-    let _ = std::fs::write(data_dir().join("last-site"), url);
     let _ = std::fs::write(resume_path(), json!({ "url": url, "pos": 0 }).to_string());
     let _ = webview.load_url(url);
 }
@@ -339,12 +331,10 @@ fn main() {
                         let _ = tx.send(presence::activity(playing));
                     }
                 }
-                if m.get("getStats").is_some() {
-                    let summary = stats.summary_json(stats::now_unix());
-                    let _ = webview.evaluate_script(&format!("window.__ytrStats?.({summary})"));
-                }
                 if m.get("clearStats").is_some() {
                     stats.clear();
+                }
+                if m.get("getStats").is_some() || m.get("clearStats").is_some() {
                     let summary = stats.summary_json(stats::now_unix());
                     let _ = webview.evaluate_script(&format!("window.__ytrStats?.({summary})"));
                 }
@@ -373,10 +363,8 @@ fn main() {
                 if let Some(bg_val) = m.get("customBg") {
                     if let Some(data_url) = bg_val.as_str().filter(|s| valid_bg_data_url(s)) {
                         let _ = std::fs::write(custom_bg_path(), data_url);
-                        send_custom_bg(&webview, Some(data_url));
                     } else if bg_val.is_null() {
                         let _ = std::fs::remove_file(custom_bg_path());
-                        send_custom_bg(&webview, None);
                     }
                 }
                 if let Some(url) = m["openUpdate"].as_str().filter(|u| update::is_valid_release_url(u)) {
@@ -388,7 +376,7 @@ fn main() {
                         stats.pause(stats::now_unix());
                     }
                     if m.get("settings").is_some() {
-                        send_custom_bg(&webview, load_custom_bg().as_deref());
+                        send_custom_bg(&webview);
                     }
                     if let Some(info) = &latest_update {
                         let _ = webview.evaluate_script(&format!("window.__ytrUpdate?.({info})"));

@@ -98,10 +98,6 @@ impl Stats {
             self.pause(now);
             return;
         }
-        if playing.is_null() {
-            self.pause(now);
-            return;
-        }
         let Some(music) = playing["music"].as_bool() else {
             self.pause(now);
             return;
