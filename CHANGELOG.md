@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.1 (24 December 2026)
 
 ### Changed
 - Your Stats shows covers: the most played song as a record, artists and channels as round pictures, and videos as thumbnails.
