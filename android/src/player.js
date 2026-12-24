@@ -55,6 +55,7 @@
       playing: !video.paused && !video.ended, ended: video.ended,
       title: d.title || document.title, artist: d.author || '',
       tall: video.videoHeight > video.videoWidth,
+      picture: video.videoWidth > 0,
       pos: Math.round(video.currentTime * 1000), len: Math.round(len * 1000),
     }));
   };

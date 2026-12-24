@@ -13,15 +13,22 @@ GENERATED=app/src/main/java/dev/sidespin/app/generated
 mkdir -p "$GENERATED" app/src/main/jniLibs/arm64-v8a
 export WRY_ANDROID_PACKAGE=dev.sidespin.app WRY_ANDROID_LIBRARY=sidespin
 export WRY_ANDROID_KOTLIN_FILES_OUT_DIR=$(cygpath -m "$PWD/$GENERATED")
-# A hidden WebView is paused, which stops the song. It stays awake only while PlayerService runs.
+# A hidden WebView is paused, which stops the song. It keeps running only while PlayerService runs.
+# The page may know that it is hidden: the song goes on, and nothing is drawn for a screen that is off.
 export WRY_RUSTWEBVIEW_CLASS_EXTENSION='
-    override fun onWindowVisibilityChanged(visibility: Int) {
-        super.onWindowVisibilityChanged(if (PlayerService.keepAwake()) android.view.View.VISIBLE else visibility)
-    }
+    private var wantsScreenOn = false
 
     override fun onPause() {
         if (!PlayerService.keepAwake()) super.onPause()
     }
+
+    // WebView keeps the screen on for every song. Only a picture needs that.
+    override fun setKeepScreenOn(on: Boolean) {
+        wantsScreenOn = on
+        super.setKeepScreenOn(on && PlayerService.picture)
+    }
+
+    fun updateKeepScreenOn() = setKeepScreenOn(wantsScreenOn)
 
     fun sleepNow() {
         super.onWindowVisibilityChanged(android.view.View.GONE)

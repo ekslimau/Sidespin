@@ -9,6 +9,8 @@
 
 ### Fixed
 - Android: YouTube Music no longer shows "Open App".
+- Android: the screen can turn off by itself during a song. It still stays on during a video.
+- Android: less work for the processor while the app is hidden or the screen is off.
 
 ## 0.5.1 (24 December 2026)
 

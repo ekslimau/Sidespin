@@ -233,15 +233,20 @@ class PlayerService : Service() {
             private set
         private var report = JSONObject()
         val tall get() = report.optBoolean("tall")
+
+        /** Whether what plays has a picture, not only sound. */
+        @JvmStatic
+        val picture get() = report.optBoolean("picture", true)
         private var running: PlayerService? = null
 
-        /** While this holds, RustWebView does not tell the page that it is hidden. */
+        /** While this holds, RustWebView is not paused when the app is hidden. */
         @JvmStatic
         fun keepAwake() = running != null
 
         fun onReport(context: Context, info: JSONObject) {
             report = info
             playing = info.optBoolean("playing")
+            webView?.updateKeepScreenOn()
             val service = running
             if (service != null) {
                 service.update()
