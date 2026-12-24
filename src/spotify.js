@@ -2,7 +2,7 @@
 // Colours and layout only: no page element is moved or replaced. Fonts come from Google Fonts, as YouTube's own do.
 (() => {
   const music = location.hostname === 'music.youtube.com';
-  if (!music && location.hostname !== 'www.youtube.com') return;
+  if (!music && !/^(www|m)\.youtube\.com$/.test(location.hostname)) return;
 
   const face = (family, weight, file, ext, more = '') => [[ext, 'U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF'], [file, 'U+0000-00FF, U+0131, U+0152-0153, U+02BB-02DC, U+2000-206F, U+20AC, U+2122']]
     .filter(([f]) => f).map(([f, range]) => `@font-face { font-family: "${family}"; font-weight: ${weight}; ${more} font-display: swap; src: url(https://fonts.gstatic.com/s/${f}.woff2) format("woff2"); unicode-range: ${range}; }`).join('');

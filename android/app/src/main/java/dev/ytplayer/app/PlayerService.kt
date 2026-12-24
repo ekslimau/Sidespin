@@ -232,6 +232,7 @@ class PlayerService : Service() {
         var playing = false
             private set
         private var report = JSONObject()
+        val tall get() = report.optBoolean("tall")
         private var running: PlayerService? = null
 
         /** While this holds, RustWebView does not tell the page that it is hidden. */

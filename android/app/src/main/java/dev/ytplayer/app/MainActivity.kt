@@ -1,19 +1,27 @@
 package dev.ytplayer.app
 
+import android.annotation.SuppressLint
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Color
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.system.Os
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
+import android.webkit.JsResult
+import android.webkit.WebChromeClient
 import android.webkit.WebView
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONObject
@@ -22,6 +30,18 @@ class MainActivity : WryActivity() {
     /** Back never closes the activity, because that would end the song. */
     override val handleBackNavigation = false
     private var lastPage = ""
+    private val settings by lazy { Settings(this) }
+    private val bar: TopBar by lazy {
+        TopBar(
+            this,
+            open = { music -> PlayerService.webView?.loadUrl(if (music) "https://music.youtube.com/" else "https://m.youtube.com/") },
+            settings = { showSettings(settings) { bar.show(look = settings.look); sendSettings() } },
+        )
+    }
+
+    private fun sendSettings() {
+        PlayerService.webView?.evaluateJavascript("window.__ytrApp?.(${settings.json()})", null)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppLog.open(this)
@@ -36,8 +56,7 @@ class MainActivity : WryActivity() {
             // shortcut: the Rust side starts once per process, so a recreated activity restarts the
             // app. Handle new activities in lib.rs if the log shows this in normal use.
             AppLog.add("activity recreated, restarting")
-            startActivity(Intent.makeRestartActivityTask(componentName))
-            Runtime.getRuntime().exit(0)
+            restart(this)
         }
         started = true
         AppLog.add(AppLog.lastExit())
@@ -51,7 +70,7 @@ class MainActivity : WryActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val web = PlayerService.webView
-                if (web != null && web.canGoBack()) web.goBack() else moveTaskToBack(true)
+                if (screen.active) screen.onHideCustomView() else if (web != null && web.canGoBack()) web.goBack() else moveTaskToBack(true)
             }
         })
     }
@@ -63,7 +82,10 @@ class MainActivity : WryActivity() {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             val sites = setOf("https://m.youtube.com", "https://www.youtube.com", "https://music.youtube.com")
             WebViewCompat.addWebMessageListener(webView, "ytrHost", sites) { _, message, _, mainFrame, _ ->
-                if (mainFrame) message.data?.let { PlayerService.onReport(this, JSONObject(it)) }
+                if (mainFrame) runCatching { JSONObject(message.data ?: "") }.onSuccess {
+                    // Each new page asks for the settings once.
+                    if (it.has("hello")) sendSettings() else PlayerService.onReport(this, it)
+                }
             }
         } else {
             AppLog.add("this WebView is too old for background playback")
@@ -72,25 +94,48 @@ class MainActivity : WryActivity() {
         webView.post { addBar(webView) }
     }
 
+    /** Replaces wry's client, which closes a full screen video right away. */
+    private val screen = object : WebChromeClient() {
+        private var video: View? = null
+        private var callback: CustomViewCallback? = null
+        val active get() = video != null
+
+        @SuppressLint("SourceLockedOrientationActivity")
+        override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+            if (active) return callback.onCustomViewHidden()
+            video = view
+            this.callback = callback
+            view.setBackgroundColor(Color.BLACK)
+            (window.decorView as ViewGroup).addView(view, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            requestedOrientation =
+                if (PlayerService.tall) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            bars().apply {
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+
+        override fun onHideCustomView() {
+            val view = video ?: return
+            video = null
+            (window.decorView as ViewGroup).removeView(view)
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            bars().show(WindowInsetsCompat.Type.systemBars())
+            callback?.onCustomViewHidden()
+        }
+
+        private fun bars() = WindowCompat.getInsetsController(window, window.decorView)
+
+        override fun onJsBeforeUnload(view: WebView, url: String, message: String, result: JsResult): Boolean {
+            result.confirm()
+            return true
+        }
+    }
+
     private fun addBar(webView: WebView) {
+        webView.webChromeClient = screen
         (webView.parent as? ViewGroup)?.removeView(webView)
-        val bar = LinearLayout(this)
-        fun button(label: String, action: () -> Unit) = bar.addView(
-            Button(this).apply {
-                text = label
-                isAllCaps = false
-                textSize = 15f
-                isSingleLine = true
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
-                setBackgroundColor(Color.TRANSPARENT)
-                setOnClickListener { action() }
-            },
-            LinearLayout.LayoutParams(0, (48 * resources.displayMetrics.density).toInt(), 1f),
-        )
-        button("YouTube") { webView.loadUrl("https://m.youtube.com/") }
-        button("Music") { webView.loadUrl("https://music.youtube.com/") }
-        button("Log") { startActivity(Intent(this, LogActivity::class.java)) }
+        bar.show(look = settings.look)
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(bar)
@@ -101,6 +146,7 @@ class MainActivity : WryActivity() {
     override fun onWebViewHistoryChanged(webView: WebView) {
         val url = Uri.parse(webView.url ?: return)
         val host = url.host ?: return
+        if (host.endsWith("youtube.com")) bar.show(music = host.startsWith("music."))
         // The path shows whether Google refused the sign-in. The query can hold account data, so it is left out.
         val page = if (host.startsWith("accounts.")) host + url.path else host
         if (page != lastPage) AppLog.add("page: $page")
@@ -133,7 +179,19 @@ class MainActivity : WryActivity() {
         AppLog.add("memory warning $level")
     }
 
-    private companion object {
-        var started = false
+    companion object {
+        private var started = false
+
+        fun restart(context: Context) {
+            context.startActivity(Intent.makeRestartActivityTask(ComponentName(context, MainActivity::class.java)))
+            Runtime.getRuntime().exit(0)
+        }
+
+        /** Android ends the page first when memory runs out. Unhandled, that counts as a crash of the app. */
+        fun onPageKilled(context: Context, crashed: Boolean) {
+            AppLog.add("page process ended, crashed=$crashed, hidden=${!PlayerService.visible}")
+            // A hidden app may not open a screen. The next start continues at the saved position.
+            if (PlayerService.visible) restart(context) else Runtime.getRuntime().exit(0)
+        }
     }
 }

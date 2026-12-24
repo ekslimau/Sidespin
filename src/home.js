@@ -21,7 +21,7 @@
   const picks = (page) => {
     const found = [];
     for (const item of page.querySelectorAll('ytmusic-responsive-list-item-renderer, ytmusic-two-row-item-renderer')) {
-      const src = $('img', item)?.src || '', play = $('ytmusic-play-button-renderer', item), title = text($('.title', item));
+      const src = $('img', item)?.src || '', play = $('ytmusic-play-button-renderer', item) || $('a[href^="watch?"]', item), title = text($('.title', item));
       if (!play || !title || !src.startsWith('https:') || found.some((f) => f.title === title)) continue;
       found.push({ title, by: text($('.secondary-flex-columns, .subtitle', item)), src: large(src), play: () => play.click() });
       if (found.length === PICKS) break;

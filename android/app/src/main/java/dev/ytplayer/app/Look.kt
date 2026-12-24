@@ -1,0 +1,184 @@
+package dev.ytplayer.app
+
+import android.app.Activity
+import android.app.Dialog
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.Switch
+import android.widget.TextView
+import org.json.JSONObject
+
+/** The native parts of the looks. The ids and colours are those of looks.js, store.js, spotify.js and youtube.js. */
+enum class Look(val label: String, bar: String, field: String, accent: String, onAccent: String, text: String, val radius: Int) {
+    STORE("Record Shop", "#0c2428", "#22494f", "#ffd400", "#15120f", "#f8eed9", 4),
+    SPOTIFY("Spotify", "#000000", "#2a2a2a", "#1ed760", "#000000", "#ffffff", 99),
+    SEASONAL("Seasonal", "#0d1114", "#26343a", "#f2f5f3", "#0d1114", "#f2f5f3", 99),
+    ORIGINAL("Original", "#0f0f0f", "#2b2b2b", "#f1f1f1", "#0f0f0f", "#f1f1f1", 99);
+
+    val id = name.lowercase()
+    val bar = Color.parseColor(bar)
+    val field = Color.parseColor(field)
+    val accent = Color.parseColor(accent)
+    val onAccent = Color.parseColor(onAccent)
+    val text = Color.parseColor(text)
+}
+
+/** What the user chose. The page gets it as JSON, see looks.js. */
+class Settings(context: Context) {
+    private val store = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    var look: Look
+        get() = Look.entries.firstOrNull { it.id == store.getString("look", null) } ?: Look.STORE
+        set(value) = store.edit().putString("look", value.id).apply()
+
+    /** Off until the user asks for it, because song names are sent to LRCLIB. */
+    var lyrics: Boolean
+        get() = store.getBoolean("lyrics", false)
+        set(value) = store.edit().putBoolean("lyrics", value).apply()
+
+    fun json() = JSONObject().put("look", look.id).put("syncedLyrics", lyrics).toString()
+}
+
+private fun Context.dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+
+private fun Context.box(color: Int, radius: Int) = GradientDrawable().apply {
+    setColor(color)
+    cornerRadius = dp(radius).toFloat()
+}
+
+private fun Context.pressable(color: Int, look: Look) =
+    RippleDrawable(ColorStateList.valueOf(look.text and 0x33ffffff), box(color, look.radius), box(Color.WHITE, look.radius))
+
+/** The switch between the two services and the button for the settings. */
+class TopBar(private val activity: Activity, open: (music: Boolean) -> Unit, settings: () -> Unit) : LinearLayout(activity) {
+    private val youtube = tab("YouTube") { open(false) }
+    private val musicTab = tab("Music") { open(true) }
+    private val tabs = LinearLayout(activity)
+    private val more = ImageButton(activity).apply {
+        setImageResource(R.drawable.look)
+        contentDescription = "Look and lyrics"
+        setOnClickListener { settings() }
+    }
+    private val plank = View(activity)
+    private var music = true
+    private var look = Look.STORE
+
+    init {
+        orientation = VERTICAL
+        val pad = activity.dp(4)
+        tabs.setPadding(pad, 0, pad, 0)
+        for (t in listOf(youtube, musicTab)) tabs.addView(t, LayoutParams(0, activity.dp(48), 1f))
+        val row = LinearLayout(activity)
+        row.setPadding(activity.dp(8), 0, activity.dp(8), 0)
+        row.addView(tabs, LayoutParams(0, WRAP_CONTENT, 1f))
+        row.addView(more, LayoutParams(activity.dp(48), activity.dp(48)))
+        addView(row)
+        addView(plank, LayoutParams(MATCH_PARENT, activity.dp(7)))
+    }
+
+    private fun tab(label: String, action: () -> Unit) = TextView(activity).apply {
+        text = label
+        textSize = 16f
+        gravity = Gravity.CENTER
+        typeface = Typeface.DEFAULT_BOLD
+        isSingleLine = true
+        setOnClickListener { action() }
+    }
+
+    fun show(music: Boolean = this.music, look: Look = this.look) {
+        this.music = music
+        this.look = look
+        setBackgroundColor(look.bar)
+        for ((view, on) in listOf(youtube to !music, musicTab to music)) {
+            view.isSelected = on
+            view.setTextColor(if (on) look.onAccent else look.text)
+            // The coloured part is lower than the area that takes the touch.
+            view.background = android.graphics.drawable.InsetDrawable(activity.pressable(if (on) look.accent else Color.TRANSPARENT, look), activity.dp(3), activity.dp(5), activity.dp(3), activity.dp(5))
+        }
+        more.background = activity.pressable(Color.TRANSPARENT, look)
+        more.imageTintList = ColorStateList.valueOf(look.text)
+        // The shelf of the Record Shop, as under the top bar on the desktop.
+        plank.visibility = if (look == Look.STORE) VISIBLE else GONE
+        plank.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xffb8713f.toInt(), 0xff7c4422.toInt(), 0xff4f2812.toInt()))
+        @Suppress("DEPRECATION")
+        activity.window.apply {
+            statusBarColor = look.bar
+            navigationBarColor = look.bar
+        }
+    }
+}
+
+/** The looks and the lyrics switch, in a panel at the bottom of the screen. */
+fun Activity.showSettings(settings: Settings, changed: () -> Unit) {
+    val look = settings.look
+    val dialog = Dialog(this)
+    val panel = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = box(look.bar, 16)
+        setPadding(dp(16), dp(20), dp(16), dp(24))
+    }
+    fun label(value: String, size: Float) = TextView(this).apply {
+        text = value
+        textSize = size
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(look.text)
+    }
+    panel.addView(label("Look", 22f).apply { setPadding(dp(8), 0, 0, dp(10)) })
+    for (choice in Look.entries) {
+        val row = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = pressable(if (choice == look) look.field else Color.TRANSPARENT, look)
+            isSelected = choice == look
+            contentDescription = choice.label
+            setOnClickListener {
+                settings.look = choice
+                changed()
+                dialog.dismiss()
+            }
+        }
+        // A small copy of the bar in the colours of this look.
+        val sample = LinearLayout(this).apply {
+            background = box(choice.bar, 8).apply { setStroke(dp(1), choice.text and 0x66ffffff) }
+            gravity = Gravity.CENTER
+            for (color in listOf(choice.field, choice.accent)) {
+                addView(View(context).apply { background = box(color, choice.radius) }, LinearLayout.LayoutParams(dp(24), dp(16)).apply { setMargins(dp(3), 0, dp(3), 0) })
+            }
+        }
+        row.addView(sample, LinearLayout.LayoutParams(dp(76), dp(40)))
+        row.addView(label(choice.label, 17f).apply { setPadding(dp(16), 0, 0, 0) })
+        panel.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(4) })
+    }
+    panel.addView(Switch(this).apply {
+        text = "Synced lyrics from lrclib.net"
+        textSize = 17f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(look.text)
+        minHeight = dp(56)
+        setPadding(dp(8), 0, dp(8), 0)
+        isChecked = settings.lyrics
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        thumbTintList = ColorStateList(states, intArrayOf(look.accent, look.text))
+        trackTintList = ColorStateList(states, intArrayOf(look.accent and 0x80ffffff.toInt(), look.field))
+        setOnCheckedChangeListener { _, on ->
+            settings.lyrics = on
+            changed()
+        }
+    }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+    dialog.setContentView(android.widget.ScrollView(this).apply { addView(panel) })
+    dialog.window?.apply {
+        setBackgroundDrawableResource(android.R.color.transparent)
+        setGravity(Gravity.BOTTOM)
+        setLayout(MATCH_PARENT, WRAP_CONTENT)
+    }
+    dialog.show()
+}

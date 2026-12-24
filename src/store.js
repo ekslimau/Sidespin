@@ -18,6 +18,9 @@
   // Lit segments of a level meter, 3 on and 2 off.
   const METER = svg(260, 34, Array.from({ length: 26 }, (_, i) => { const n = Math.max(1, Math.round((.25 + .7 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * .45))) * 6)); return Array.from({ length: n }, (_, k) => `<path d="M${i * 10} ${31 - k * 5}h7v3h-7z" fill="#8dff9b"/>`).join(''); }).join(''));
 
+  // For the phone layout in android/src/looks.js.
+  Object.assign(window.__ytrLookParts, { WALL, PLANK, WOOD, RECORD, SET, ARM });
+
   const NOTES = `
     /* Comments are notes on paper. */
     ytd-comment-thread-renderer {

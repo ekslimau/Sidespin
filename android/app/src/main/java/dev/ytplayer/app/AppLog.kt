@@ -36,7 +36,8 @@ object AppLog {
     /** Why Android ended the app last time: a crash, low memory, or the phone maker's battery saver. */
     fun lastExit(): String {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return "previous run: unknown on this Android version"
-        val exit = app.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 1).firstOrNull() ?: return "no previous run"
-        return "previous run ended ${Date(exit.timestamp)}: ${exit.processName}, reason ${exit.reason}, ${exit.description ?: "no detail"}"
+        val exit = app.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 20)
+            .firstOrNull { it.processName == app.packageName } ?: return "no previous run"
+        return "previous run ended ${Date(exit.timestamp)}: reason ${exit.reason}, ${exit.description ?: "no detail"}"
     }
 }

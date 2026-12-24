@@ -28,6 +28,12 @@ export WRY_RUSTWEBVIEW_CLASS_EXTENSION='
         super.onPause()
     }
 '
+export WRY_RUSTWEBVIEWCLIENT_CLASS_EXTENSION='
+    override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+        MainActivity.onPageKilled(view.context.applicationContext, detail.didCrash())
+        return true
+    }
+'
 cargo build --release --target aarch64-linux-android
 cp "${CARGO_TARGET_DIR:-target}/aarch64-linux-android/release/libytplayer.so" app/src/main/jniLibs/arm64-v8a/
 # Java cannot open its internal socket in a TEMP folder with a short 8.3 name (ADMINI~1).

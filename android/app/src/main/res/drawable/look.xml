@@ -1,0 +1,5 @@
+<!-- Two sliders. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#fff" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M4,8H11M19,8H20M4,16H5M13,16H20" />
+    <path android:strokeColor="#fff" android:strokeWidth="2.4" android:pathData="M15,5A3,3 0 1,1 15,11A3,3 0 1,1 15,5M9,13A3,3 0 1,1 9,19A3,3 0 1,1 9,13" />
+</vector>

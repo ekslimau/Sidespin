@@ -18,7 +18,17 @@
   const player = () => document.querySelector('#movie_player');
   // Muted previews in the feed are not something the user plays.
   const onPlayerPage = () => music || /^\/(watch|shorts|live)/.test(location.pathname);
-  let video = null, savedAt = 0;
+  let video = null, savedAt = 0, unmuted = false;
+
+  // YouTube asks "leave this page?" while something plays. With the screen off nobody can answer, and the page stays frozen.
+  window.addEventListener('beforeunload', (e) => e.stopImmediatePropagation(), true);
+
+  // "Open App" launches the official app, which this app does not allow.
+  document.addEventListener('DOMContentLoaded', () => {
+    const style = document.createElement('style');
+    style.textContent = 'a[href^="intent:"]{display:none!important}';
+    document.head.append(style);
+  });
 
   const save = () => {
     savedAt = Date.now();
@@ -33,6 +43,7 @@
     window.ytrHost?.postMessage(JSON.stringify({
       playing: !video.paused && !video.ended, ended: video.ended,
       title: d.title || document.title, artist: d.author || '',
+      tall: video.videoHeight > video.videoWidth,
       pos: Math.round(video.currentTime * 1000), len: Math.round(len * 1000),
     }));
   };
@@ -43,6 +54,11 @@
       const v = e.target;
       if (!(v instanceof HTMLVideoElement) || !v.closest('#movie_player')) return;
       video = v;
+      // The mobile site starts a page it opens by itself without sound.
+      if (type === 'playing' && !unmuted && onPlayerPage()) {
+        unmuted = true;
+        if (v.muted) player()?.unMute?.();
+      }
       report();
       // The title can arrive a moment after the sound.
       if (type === 'playing') setTimeout(report, 1500);
