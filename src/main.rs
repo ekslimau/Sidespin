@@ -52,7 +52,7 @@ pub enum UserEvent {
     Page(String),
     Update(update::Release),
     Sponsor { video_id: String, segments: Option<Vec<sponsor::Segment>> },
-    Lyrics { id: String, lrc: Option<String> },
+    Lyrics { id: String, lrc: Option<String>, plain: Option<String> },
     TrayShow,
     TrayPlayPause,
     TrayQuit,
@@ -239,11 +239,13 @@ fn main() {
         .with_additional_browser_args(BROWSER_ARGS)
         .with_initialization_script_for_main_only(include_str!("page.js"), true)
         .with_initialization_script_for_main_only(include_str!("spotify.js"), true)
+        .with_initialization_script_for_main_only(include_str!("fonts.js"), true)
         .with_initialization_script_for_main_only(include_str!("store.js"), true)
         .with_initialization_script_for_main_only(include_str!("youtube.js"), true)
         .with_initialization_script_for_main_only(include_str!("home.js"), true)
         .with_initialization_script_for_main_only(include_str!("lyrics.js"), true)
         .with_initialization_script_for_main_only(include_str!("autoplay.js"), true)
+        .with_initialization_script_for_main_only(include_str!("comments.js"), true)
         .with_initialization_script_for_main_only(include_str!("ui.js"), true)
         .with_initialization_script_for_main_only(shields::page_script(), true)
         .with_document_title_changed_handler(move |t| {
@@ -403,8 +405,8 @@ fn main() {
                     let _ = webview.evaluate_script(&format!("window.__ytrSponsor?.({id_json},{segs_json})"));
                 }
             }
-            Event::UserEvent(UserEvent::Lyrics { id, lrc }) => {
-                let _ = webview.evaluate_script(&format!("window.__ytrLyrics?.({},{})", json!(id), json!(lrc)));
+            Event::UserEvent(UserEvent::Lyrics { id, lrc, plain }) => {
+                let _ = webview.evaluate_script(&format!("window.__ytrLyrics?.({},{},{})", json!(id), json!(lrc), json!(plain)));
             }
             Event::UserEvent(UserEvent::TrayShow) => {
                 in_tray = false;

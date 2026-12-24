@@ -13,11 +13,12 @@
     look = id;
     for (const [name, l] of Object.entries(looks)) l.sheet.disabled = name !== id;
     document.documentElement?.setAttribute('ytr-look', id);
+    window.__ytrFonts.apply(id);
     window.__ytrHome?.();
   };
   useLook(look);
   // The page's root element does not exist yet at this point.
-  document.addEventListener('DOMContentLoaded', () => document.documentElement.setAttribute('ytr-look', look));
+  document.addEventListener('DOMContentLoaded', () => { document.documentElement.setAttribute('ytr-look', look); window.__ytrFonts.apply(look); });
   document.adoptedStyleSheets.push(...Object.values(looks).map((l) => l.sheet));
 
   const CSS = `
@@ -27,8 +28,8 @@
     * { box-sizing: border-box; font: inherit; color: inherit; }
     button { cursor: pointer; border: 0; background: none; }
     :focus-visible { outline: 2px solid #3ea6ff; outline-offset: 2px; }
-    .switch { display: inline-flex; padding: 3px; border-radius: 20px; background: var(--soft); }
-    .switch button { height: 30px; padding: 0 12px; border-radius: 15px; display: inline-flex; align-items: center; gap: 6px; }
+    .switch { display: inline-flex; padding: 3px; border-radius: var(--round, 20px); background: var(--soft); }
+    .switch button { height: 30px; padding: 0 12px; border-radius: var(--round, 15px); display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
     .switch button:hover, .gear:hover { background: var(--soft); }
     .switch [aria-current=true] { background: var(--on); color: var(--onfg); }
     svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
@@ -83,6 +84,7 @@
     header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
     h2 { margin: 0; font-size: 20px; font-weight: 700; }
     .row { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 52px; border-top: 1px solid var(--line); }
+    .row[hidden] { display: none; }
     .box { height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); min-width: 128px; text-align: center; }
     .box:hover { background: var(--soft); }
     .box[aria-pressed=true] { border-color: #3ea6ff; }
@@ -117,7 +119,7 @@
     vk >= 112 && vk <= 135 ? 'F' + (vk - 111) : NAMES[vk] ?? String.fromCharCode(vk)].filter(Boolean).join(' + ');
 
   let host, dialog, statsDialog, statsBody, statsTab = music ? 'music' : 'video', statsData, clearArmed = false, statsClearBtn;
-  let theme, discord, closeToTray, sponsorBlock, syncedLyrics, freshAutoplay, smoothFade, audioQuality, highOpt, dynamicColor, season, bgDim, bgClear, statsEnabled, note, settings, recording, gear, updateBanner, updateText, updateInfo, customBgData;
+  let theme, discord, closeToTray, sponsorBlock, syncedLyrics, freshAutoplay, timedComments, smoothFade, audioQuality, highOpt, dynamicColor, season, bgDim, bgClear, statsEnabled, note, settings, recording, gear, updateBanner, updateText, updateInfo, customBgData;
   const boxes = {};
   const bgSheet = new CSSStyleSheet();
   document.adoptedStyleSheets.push(bgSheet);
@@ -219,6 +221,7 @@
     discord = el('input', { type: 'checkbox', id: 'discord', onchange: () => send({ set: { discord: discord.checked } }) });
     closeToTray = el('input', { type: 'checkbox', id: 'close-to-tray', onchange: () => send({ set: { closeToTray: closeToTray.checked } }) });
     freshAutoplay = el('input', { type: 'checkbox', id: 'fresh-autoplay', onchange: () => send({ set: { freshAutoplay: freshAutoplay.checked } }) });
+    timedComments = el('input', { type: 'checkbox', id: 'timed-comments', onchange: () => send({ set: { timedComments: timedComments.checked } }) });
     syncedLyrics = el('input', { type: 'checkbox', id: 'synced-lyrics', onchange: () => send({ set: { syncedLyrics: syncedLyrics.checked } }) });
     sponsorBlock = el('input', { type: 'checkbox', id: 'sponsor-block', onchange: () => send({ set: { sponsorBlock: sponsorBlock.checked } }) });
     smoothFade = el('input', { type: 'checkbox', id: 'smooth-fade', onchange: () => send({ set: { smoothFade: smoothFade.checked } }) });
@@ -261,10 +264,20 @@
     const lookBox = el('select', { className: 'box', id: 'look', onchange: () => {
       localStorage.setItem('ytr-look', lookBox.value);
       useLook(lookBox.value);
+      fillFonts();
       if (settings) receive(settings);
       note.textContent = looks[look]?.dark && settings?.theme === 'light' ? 'This look is always dark.' : '';
     } }, ...Object.entries(looks).map(([id, l]) => el('option', { value: id }, l.name)), el('option', { value: 'original' }, 'Original'));
     lookBox.value = look;
+    const fontBox = el('select', { className: 'box', id: 'look-font', onchange: () => window.__ytrFonts.choose(look, fontBox.value) });
+    const fontRow = el('div', { className: 'row' }, el('label', { htmlFor: 'look-font' }, 'Font'), fontBox);
+    const fillFonts = () => {
+      const fonts = window.__ytrFonts.list(look);
+      fontRow.hidden = !fonts.length;
+      fontBox.replaceChildren(...fonts.map(([id, name]) => el('option', { value: id }, name)));
+      fontBox.value = window.__ytrFonts.current(look);
+    };
+    fillFonts();
     note = el('p', { role: 'status' });
     const shortcuts = Object.entries(ACTIONS).map(([name, text]) => {
       boxes[name] = el('button', { type: 'button', className: 'box', onclick: () => record(name) });
@@ -284,11 +297,13 @@
       updateBanner,
       el('div', { className: 'row' }, el('label', { htmlFor: 'theme' }, 'Theme'), theme),
       el('div', { className: 'row' }, el('label', { htmlFor: 'look' }, music ? 'YouTube Music look' : 'YouTube look'), lookBox),
+      fontRow,
       el('div', { className: 'row' }, el('label', { htmlFor: 'discord' }, 'Show what I play on Discord'), discord),
       el('div', { className: 'row' }, el('label', { htmlFor: 'close-to-tray' }, 'Hide to tray on close'), closeToTray),
       el('div', { className: 'row' }, el('label', { htmlFor: 'sponsor-block' }, 'Skip sponsors (SponsorBlock)'), sponsorBlock),
       el('div', { className: 'row' }, el('label', { htmlFor: 'synced-lyrics' }, 'Lyrics that follow the song (LRCLIB)'), syncedLyrics),
-      el('div', { className: 'row' }, el('label', { htmlFor: 'fresh-autoplay' }, 'No repeats in Music autoplay'), freshAutoplay),
+      el('div', { className: 'row' }, el('label', { htmlFor: 'fresh-autoplay' }, 'Music autoplay that learns my taste'), freshAutoplay),
+      el('div', { className: 'row' }, el('label', { htmlFor: 'timed-comments' }, 'Comments at their moment in the song'), timedComments),
       el('div', { className: 'row' }, el('label', { htmlFor: 'smooth-fade' }, 'Smooth fade on play and pause'), smoothFade),
       el('div', { className: 'row' }, el('label', { htmlFor: 'audio-quality' }, 'Audio quality'), audioQuality),
       el('div', { className: 'row' }, el('label', { htmlFor: 'dynamic-color' }, 'Match colors to cover art'), dynamicColor),
@@ -351,6 +366,7 @@
     discord.checked = settings.discord;
     closeToTray.checked = settings.closeToTray !== false;
     freshAutoplay.checked = !!settings.freshAutoplay;
+    timedComments.checked = !!settings.timedComments;
     syncedLyrics.checked = !!settings.syncedLyrics;
     sponsorBlock.checked = !!settings.sponsorBlock;
     smoothFade.checked = settings.smoothFade !== false;

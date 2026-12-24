@@ -4,13 +4,13 @@
   const music = location.hostname === 'music.youtube.com';
   if (!music && location.hostname !== 'www.youtube.com') return;
 
-  const face = (family, weight, file, ext) => [[ext, 'U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF'], [file, 'U+0000-00FF, U+0131, U+0152-0153, U+02BB-02DC, U+2000-206F, U+20AC, U+2122']]
-    .map(([f, range]) => `@font-face { font-family: "${family}"; font-weight: ${weight}; font-display: swap; src: url(https://fonts.gstatic.com/s/${f}.woff2) format("woff2"); unicode-range: ${range}; }`).join('');
+  const face = (family, weight, file, ext, more = '') => [[ext, 'U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF'], [file, 'U+0000-00FF, U+0131, U+0152-0153, U+02BB-02DC, U+2000-206F, U+20AC, U+2122']]
+    .filter(([f]) => f).map(([f, range]) => `@font-face { font-family: "${family}"; font-weight: ${weight}; ${more} font-display: swap; src: url(https://fonts.gstatic.com/s/${f}.woff2) format("woff2"); unicode-range: ${range}; }`).join('');
   // Every text on the page, icons excepted. YouTube sets its font on many elements separately.
   const textFont = (font) => `
     html, body, ytd-app, ytmusic-app, yt-formatted-string, yt-attributed-string, input, button, tp-yt-paper-tab, tp-yt-paper-item, ytr-controls,
     #movie_player .ytp-time-display, #video-title, #content-text, span[class^="ytAttributedString"], [class*="ytSpecButtonShape"], [class*="ytChipShape"],
-    [class*="ytLockupMetadata"], [class*="ytContentMetadata"], ytd-app span, ytd-app a, ytd-app h1, ytd-app h2, ytd-app h3, ytmusic-app span { font-family: ${font} !important; }`;
+    [class*="ytLockupMetadata"], [class*="ytContentMetadata"], ytd-app span, ytd-app a, ytd-app h1, ytd-app h2, ytd-app h3, ytmusic-app :is(span, div, a, iron-label), ytd-app tp-yt-paper-button { font-family: ${font} !important; }`;
 
   const MUSIC = `
     html { --ytr-gap: 8px; scrollbar-color: #ffffff4d transparent; }
@@ -87,6 +87,8 @@
     .ytr-hero button { cursor: pointer; border: 0; min-height: 46px; padding: 0 26px; font-size: 16px; font-weight: 700; background: var(--ytr-acc); color: var(--ytr-accfg); border-radius: var(--ytr-btn); }
     .ytr-hero button:hover { filter: brightness(1.12); }
     .ytr-hero :focus-visible, .ytr-now :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+    .ytr-hero-text { display: contents; }
+    .ytr-shelf, .ytr-meter, .ytr-deck, .ytr-poster { display: none; }
     .ytr-art { position: absolute; z-index: -1; background: var(--art) center / cover; }
 
     /* Lyrics are for singing along: large, one thought per line. */
@@ -94,7 +96,7 @@
     @media (min-width: 936px) { ytmusic-player-page:not([player-fullscreened]) #side-panel.ytmusic-player-page { width: 42%; max-width: none; margin-left: 40px; } }`;
 
   const LOOK = `
-    ${face('Gabarito', '400 900', 'gabarito/v9/QGYtz_0dZAGKJJ4t3HtoW4U', 'gabarito/v9/QGYtz_0dZAGKJJ4t3HtmW4XUng')}
+    ${face('Gabarito', '550 900', 'gabarito/v9/QGYtz_0dZAGKJJ4t3HtoW4U', 'gabarito/v9/QGYtz_0dZAGKJJ4t3HtmW4XUng')}
     ${textFont('Gabarito, "Segoe UI", sans-serif')}
     html { --ytr-acc: var(--ytr-art-accent, #1ed760); --ytr-accfg: var(--ytr-art-fg, #000); --ytr-frame: #000; --ytr-soft: #2a2a2a; --ytr-field: #1f1f1f; --ytr-tile: #ffffff12; --ytr-r: 6px; --ytr-btn: 99px; }
     ytr-controls { --on: var(--ytr-art-accent, #1ed760); --onfg: var(--ytr-art-fg, #000); --bg: #282828; --accent: var(--ytr-art-accent, #1ed760); }

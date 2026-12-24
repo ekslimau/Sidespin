@@ -13,6 +13,9 @@
   const url = (src) => `url("${encodeURI(decodeURI(src))}")`;
   const large = (src) => src.replace(/=w\d+-h\d+/, '=w544-h544');
 
+  const PICKS = 6;
+  // YouTube Music's own store, where the queue and the tabs of the player are.
+  window.__ytrQueue = () => { const { store } = $('ytmusic-player-queue').queue; return store.getState ? store : store.store; };
   // The first songs or albums of the home page, taken from what the page already shows.
   const picks = (page) => {
     const found = [];
@@ -20,13 +23,13 @@
       const src = $('img', item)?.src || '', play = $('ytmusic-play-button-renderer', item), title = text($('.title', item));
       if (!play || !title || !src.startsWith('https:') || found.some((f) => f.title === title)) continue;
       found.push({ title, by: text($('.secondary-flex-columns, .subtitle', item)), src: large(src), play: () => play.click() });
-      if (found.length === 2) break;
+      if (found.length === PICKS) break;
     }
     return found;
   };
   // YouTube Music hides its bars in a very narrow window and forgets to show them again.
   const bars = new CSSStyleSheet();
-  bars.replaceSync('ytmusic-app-layout:not([is-mweb-modernization-enabled]) > :is(ytmusic-player-bar, ytmusic-nav-bar) { visibility: visible !important; } @media (max-width: 480px) { html:is([ytr-look="store"], [ytr-look="seasonal"]) .ytr-hero { padding-right: 16px; } html:is([ytr-look="store"], [ytr-look="seasonal"]) .ytr-hero :is(.ytr-art, .ytr-art2) { display: none; } }');
+  bars.replaceSync('ytmusic-app-layout:not([is-mweb-modernization-enabled]) > :is(ytmusic-player-bar, ytmusic-nav-bar) { visibility: visible !important; } html[ytr-look="original"] :is(.ytr-now, .ytr-poster, .ytr-deck) { display: none; } @media (max-width: 480px) { html:is([ytr-look="store"], [ytr-look="seasonal"]) .ytr-hero { padding-right: 16px; } html:is([ytr-look="store"], [ytr-look="seasonal"]) .ytr-hero :is(.ytr-art, .ytr-art2) { display: none; } }');
   document.adoptedStyleSheets.push(bars);
 
   let hero, shown = '';
@@ -38,21 +41,23 @@
       if (off() || location.pathname !== '/watch') { hero?.remove(); shown = ''; }
       return;
     }
-    const [a, b] = picks(list);
+    const [a, b, ...shelf] = picks(list);
     if (!a) return;
-    const key = `${a.src}${b?.src}`;
+    const key = [a, b, ...shelf].map((p) => p?.src).join();
     if (key === shown && hero.isConnected) return;
     shown = key;
     hero?.remove();
-    const poster = (p, cls) => {
-      const art = el('div', { className: cls }, el('b', {}, p.title));
-      art.style.setProperty('--art', url(p.src));
-      return art;
-    };
+    const withArt = (e, p) => { e.style.setProperty('--art', url(p.src)); return e; };
+    const poster = (p, cls) => withArt(el('div', { className: cls }, el('i'), el('b', {}, p.title)), p);
     hero = el('section', { className: 'ytr-hero', ariaLabel: 'Pick of the day' },
       poster(a, 'ytr-art'), ...(b ? [poster(b, 'ytr-art ytr-art2')] : []),
-      el('h2', {}, a.title), el('p', {}, a.by),
-      el('button', { type: 'button', onclick: a.play }, 'Play'));
+      el('div', { className: 'ytr-hero-text' },
+        el('h2', {}, a.title), el('p', {}, a.by),
+        el('div', { className: 'ytr-hero-now' }, el('i', { className: 'ytr-meter' }), el('button', { type: 'button', onclick: a.play }, 'Play'))),
+      el('div', { className: 'ytr-shelf' }, ...shelf.map((p) => withArt(el('button', { type: 'button', title: p.title, ariaLabel: `Play ${p.title}`, onclick: p.play }, el('i')), p))));
+    // A long title gets smaller letters, so that it stays on two lines.
+    const widest = Math.max(...a.title.split(' ').map((w) => w.length), a.title.length > 11 ? a.title.length * 0.58 : 0);
+    hero.style.setProperty('--fit', Math.max(0.42, Math.min(1, 11 / widest)));
     list.parentElement.insertBefore(hero, list.parentElement.firstChild);
   };
 
@@ -87,14 +92,21 @@
     }
   };
 
-  let now;
+  let now, deck;
   const syncNow = () => {
     const meta = navigator.mediaSession?.metadata;
     const layout = $('ytmusic-app-layout');
     if (off() || !meta?.title || !layout) return;
     const art = meta.artwork?.at(-1)?.src || '';
     document.documentElement.style.setProperty('--ytr-song', art ? url(large(art)) : 'none');
-    document.documentElement.style.setProperty('--ytr-title', JSON.stringify(meta.title));
+    // What stands around the turntable: a poster behind it, a meter and the song's name below.
+    const panel = $('ytmusic-player-page #main-panel');
+    if (panel) {
+      deck ??= [el('div', { className: 'ytr-poster' }, el('i')), el('div', { className: 'ytr-deck' }, el('i', { className: 'ytr-meter' }), el('h2'), el('p'))];
+      if (deck[0].parentElement !== panel) panel.append(...deck);
+      $('h2', deck[1]).textContent = meta.title;
+      $('p', deck[1]).textContent = meta.artist;
+    }
     const queue = [...document.querySelectorAll('ytmusic-player-queue-item')];
     const next = queue.slice(queue.findIndex((q) => q.hasAttribute('selected')) + 1).slice(0, 4).map((q) => {
       const cover = el('i');
@@ -109,6 +121,20 @@
     layout.append(now);
   };
 
+  // The Record Shop has its links in the top bar, so it starts with the side bar closed. Opening it is remembered.
+  const guide = () => $('ytmusic-nav-bar')?.hasAttribute('guide-collapsed');
+  const syncGuide = () => {
+    const button = $('ytmusic-nav-bar #guide-button');
+    if (!button || innerWidth < 1100) return;
+    const store = document.documentElement.getAttribute('ytr-look') === 'store';
+    if (store && !guide() && localStorage.getItem('ytr-guide') !== 'open') { button.click(); localStorage.setItem('ytr-guide', 'closed'); }
+    // YouTube Music remembers a closed side bar, so the other looks get it back.
+    if (!store && localStorage.getItem('ytr-guide') === 'closed') { if (guide()) button.click(); localStorage.removeItem('ytr-guide'); }
+  };
+  document.addEventListener('click', (e) => {
+    if (e.isTrusted && e.target.closest?.('#guide-button') && document.documentElement.getAttribute('ytr-look') === 'store') localStorage.setItem('ytr-guide', guide() ? 'open' : 'closed');
+  }, true);
+
   // The record turns only while something plays and this window is in use, so it costs nothing behind a game.
   const live = () => {
     const v = $('#movie_player video');
@@ -117,7 +143,7 @@
   let timer;
   const later = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => { syncHero(); syncCovers(); syncNow(); live(); }, 400);
+    timer = setTimeout(() => { syncGuide(); syncHero(); syncCovers(); syncNow(); live(); }, 400);
   };
   window.__ytrHome = later;
   addEventListener('focus', live);

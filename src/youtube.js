@@ -169,12 +169,12 @@
     const theme = THEMES[key];
     const grad = 'radial-gradient(70% 60% at 100% 100%, var(--ytr-glow), transparent), linear-gradient(var(--ytr-top), var(--ytr-base) 75%)';
     const art = (c) => [...theme.layers(c), grad].join(', ');
-    // Sansita has the warm, slightly swashed letters of printed gift wrap, which suits the paper cut drawings.
-    const font = window.__ytrLookParts.face('Sansita', 700, 'sansita/v12/QldLNTRRphEb_-V7JKWUWX5-ww', 'sansita/v12/QldLNTRRphEb_-V7JKWUWXB-w5Vv');
-    if (music) return `${window.__ytrLookParts.base} ${font}
+    const { textFont, base } = window.__ytrLookParts;
+    const font = `${textFont('var(--ytr-text)')} html { font-synthesis: none; font-variant-numeric: lining-nums; }`;
+    if (music) return `${base} ${font}
       html {
         --ytr-base: ${theme.dark.base}; --ytr-top: var(--ytr-art-tint, ${theme.dark.top}); --ytr-glow: var(--ytr-art-glow, ${theme.dark.glow});
-        --ytr-acc: var(--ytr-art-accent, #f2f5f3); --ytr-accfg: var(--ytr-art-fg, #000); --ytr-frame: ${theme.dark.base}; --ytr-soft: #ffffff24; --ytr-field: #ffffff1a; --ytr-tile: #ffffff14; --ytr-r: 8px; --ytr-btn: 99px; --ytr-disp: Sansita, Roboto, sans-serif;
+        --ytr-acc: var(--ytr-art-accent, #f2f5f3); --ytr-accfg: var(--ytr-art-fg, #000); --ytr-frame: ${theme.dark.base}; --ytr-soft: #ffffff24; --ytr-field: #ffffff1a; --ytr-tile: #ffffff14; --ytr-r: 8px; --ytr-btn: 99px;
         --ytmusic-background: transparent; --ytmusic-general-background-a: transparent; --ytmusic-general-background-c: transparent; --ytmusic-player-page-background: transparent;
         --ytmusic-nav-bar: ${theme.dark.base}; --ytmusic-player-bar-background: ${theme.dark.base}; --ytmusic-guide-divider: transparent; background: var(--ytr-base) !important; }
       ytr-controls { --on: var(--ytr-acc); --onfg: var(--ytr-accfg); --accent: var(--ytr-acc); }
@@ -182,14 +182,15 @@
       html:not([data-ytr-bg]) ytmusic-app::before { content: ""; position: fixed; inset: 0 0 0 var(--ytmusic-guide-width); z-index: -1; pointer-events: none; background: ${art(theme.dark)}; }
       ytmusic-browse-response .background-gradient { background: none !important; } .immersive-background.ytmusic-browse-response { display: none !important; }
       ytmusic-player-page { background: ${art(theme.dark)}, var(--ytr-base) !important; }
-      .title.ytmusic-carousel-shelf-basic-header-renderer { font: 700 28px/1.25 var(--ytr-disp) !important; }
+      .title.ytmusic-carousel-shelf-basic-header-renderer { font: 400 28px/1.25 var(--ytr-disp) !important; }
       .ytr-hero { padding-right: 45%; }
-      .ytr-hero h2 { font: 700 clamp(44px, 5.8vw, 86px)/1.02 var(--ytr-disp); padding-bottom: .08em; }
+      .ytr-hero h2 { font: 400 clamp(44px, 5.8vw, 86px)/1.04 var(--ytr-disp); letter-spacing: var(--ytr-track); padding-bottom: .16em; }
       .ytr-hero .ytr-art { width: min(30%, 280px); aspect-ratio: 1; right: 8%; bottom: 28px; border-radius: 14px; box-shadow: 0 18px 40px #0007; }
       .ytr-hero .ytr-art b, .ytr-hero .ytr-art2, .ytr-now { display: none; }`;
     return `
       ${font}
-      ytd-watch-metadata h1 yt-formatted-string, #video-title, #title-text, ytd-comments-header-renderer #count, h1 .ytAttributedStringHost, h3[class*="HeadingReset"], h3[class*="HeadingReset"] * { font-family: Sansita, Roboto, sans-serif !important; font-weight: 700 !important; }
+      ytd-watch-metadata h1 yt-formatted-string, #title-text, ytd-comments-header-renderer #count, ytd-comments-header-renderer #count *, h1 .ytAttributedStringHost { font-family: var(--ytr-disp) !important; font-weight: 400 !important; }
+      #video-title, h3[class*="HeadingReset"], h3[class*="HeadingReset"] * { font-weight: 800 !important; }
       ytd-watch-metadata h1 yt-formatted-string { font-size: 25px !important; line-height: 1.2 !important; }
       html { --ytr-base: ${theme.light.base}; --ytr-top: var(--ytr-art-light-top, ${theme.light.top}); --ytr-glow: var(--ytr-art-light-glow, ${theme.light.glow}); background: var(--ytr-base) !important; }
       html[dark] { --ytr-base: ${theme.dark.base}; --ytr-top: var(--ytr-art-tint, ${theme.dark.top}); --ytr-glow: var(--ytr-art-glow, ${theme.dark.glow}); }
