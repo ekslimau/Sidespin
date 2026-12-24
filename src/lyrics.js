@@ -32,7 +32,7 @@
     @media (prefers-reduced-motion: no-preference) { .ytr-lyrics button { transition: transform .35s cubic-bezier(.2, .8, .2, 1), opacity .3s; } }`);
   document.adoptedStyleSheets.push(sheet);
 
-  let on = false, song = '', lines = [], list, current = -1, timer;
+  let on = false, song = '', lines = [], list, current = -1, timer, touched = 0;
   const still = matchMedia('(prefers-reduced-motion: reduce)');
 
   // "[01:02.50] text", with more than one time when a line repeats.
@@ -43,22 +43,27 @@
 
   const drop = () => { clearTimeout(timer); $('#side-panel[ytr-own]')?.removeAttribute('ytr-own'); list?.remove(); list = null; lines = []; current = -1; };
 
-  const follow = () => {
+  // Someone who is reading ahead or tabbing through the lines is left alone. A phone keeps :hover and the focus
+  // on the last line that was touched, so there only the time since the touch counts.
+  const mouse = matchMedia('(hover: hover)');
+  const reading = () => Date.now() - touched < 4000 || (mouse.matches && list.matches(':hover')) || !!list.querySelector(':focus-visible');
+  const touch = () => { touched = Date.now(); };
+
+  const follow = (again) => {
     clearTimeout(timer);
     const v = video();
     if (!list || !v || window.__ytrHidden() || !list.offsetParent) return;
     const now = v.currentTime + 0.15;
     const i = lines.findLastIndex((l) => l.at <= now);
-    if (i !== current) {
+    if (i !== current || again) {
       list.children[current]?.removeAttribute('aria-current');
       current = i;
       const row = list.children[i];
       row?.setAttribute('aria-current', 'true');
-      // Someone who is reading ahead or tabbing through the lines is left alone.
-      if (row && !list.matches(':hover, :focus-within')) list.scrollTo({ top: row.offsetTop - list.offsetTop - list.clientHeight * 0.4, behavior: still.matches ? 'auto' : 'smooth' });
+      if (row && !reading()) list.scrollTo({ top: row.offsetTop - list.offsetTop - list.clientHeight * 0.4, behavior: still.matches ? 'auto' : 'smooth' });
     }
     const next = lines[i + 1];
-    if (next && !v.paused) timer = setTimeout(follow, Math.max(50, (next.at - now) / (v.playbackRate || 1) * 1000));
+    if (next && !v.paused) timer = setTimeout(() => follow(), Math.max(50, (next.at - now) / (v.playbackRate || 1) * 1000));
   };
 
   // Lyrics without times are only read: nothing moves or lights up. YouTube Music's own come first.
@@ -96,8 +101,10 @@
       row.onclick = () => { $('#movie_player')?.seekTo?.(at, true); };
       return row;
     }));
+    list.addEventListener('touchmove', touch, { passive: true });
     panel.append(list);
-    follow();
+    // Runs at once, and each time the tab is opened: until then nothing waits for the next line.
+    new ResizeObserver(() => follow(true)).observe(list);
   };
 
   const ask = () => {
@@ -120,7 +127,7 @@
   const later = () => { setTimeout(ask, 800); follow(); };
   for (const type of ['playing', 'pause', 'seeked', 'ratechange', 'durationchange']) document.addEventListener(type, (e) => e.target === video() && later(), true);
   window.addEventListener('visibilitychange', follow, true);
-  document.addEventListener('click', (e) => e.target.closest?.('tp-yt-paper-tab, .toggle-player-page-button, .middle-controls') && setTimeout(() => { current = -1; follow(); }, 400), true);
+  document.addEventListener('click', (e) => e.target.closest?.('tp-yt-paper-tab, .toggle-player-page-button, .middle-controls') && setTimeout(() => follow(true), 400), true);
   window.__ytrOnPageSettings?.((s) => {
     on = !!s?.syncedLyrics;
     if (on) ask();

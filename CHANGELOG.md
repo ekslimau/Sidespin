@@ -6,6 +6,7 @@
 - Your Stats shows the pictures of the channels and artists, not the cover of their most played video or song.
 - Your Stats finds the covers of songs and videos that version 0.5.0 recorded without one.
 - A long title in the banner on the home page no longer shows a cut-off third line.
+- Synced lyrics start when the tab is opened in the middle of a song. On a phone they follow the song again a few seconds after a touch.
 
 ## 0.6.0 (24 December 2026)
 
