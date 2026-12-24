@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the APK. Needs JDK 17, Gradle 8.11.1, Android SDK 35 and NDK r28 in ANDROID_TOOLS.
+# Builds the APK; "build.sh Debug" makes one that can be tested over USB. Needs JDK 17, Gradle 8.11.1, Android SDK 35 and NDK r28 in ANDROID_TOOLS.
 set -euo pipefail
 cd "$(dirname "$0")"
 TOOLS=$(cygpath -m "${ANDROID_TOOLS:-$HOME/android-tools}")
@@ -33,5 +33,5 @@ cp "${CARGO_TARGET_DIR:-target}/aarch64-linux-android/release/libytplayer.so" ap
 # Java cannot open its internal socket in a TEMP folder with a short 8.3 name (ADMINI~1).
 mkdir -p "$TOOLS/tmp"
 export JAVA_TOOL_OPTIONS="-Djdk.net.unixdomain.tmpdir=$TOOLS/tmp"
-"$TOOLS/gradle-8.11.1/bin/gradle" --console=plain -q assembleRelease
-ls -l app/build/outputs/apk/release/app-release.apk
+"$TOOLS/gradle-8.11.1/bin/gradle" --console=plain -q "assemble${1:-Release}"
+ls -l app/build/outputs/apk/*/*.apk

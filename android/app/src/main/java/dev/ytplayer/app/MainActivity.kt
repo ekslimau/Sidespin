@@ -58,6 +58,8 @@ class MainActivity : WryActivity() {
 
     override fun onWebViewCreate(webView: WebView) {
         PlayerService.webView = webView as RustWebView
+        // Lets a test over USB drive the page. Only in debug builds.
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             val sites = setOf("https://m.youtube.com", "https://www.youtube.com", "https://music.youtube.com")
             WebViewCompat.addWebMessageListener(webView, "ytrHost", sites) { _, message, _, mainFrame, _ ->
@@ -78,6 +80,7 @@ class MainActivity : WryActivity() {
                 text = label
                 isAllCaps = false
                 textSize = 15f
+                isSingleLine = true
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.WHITE)
                 setBackgroundColor(Color.TRANSPARENT)
@@ -86,7 +89,7 @@ class MainActivity : WryActivity() {
             LinearLayout.LayoutParams(0, (48 * resources.displayMetrics.density).toInt(), 1f),
         )
         button("YouTube") { webView.loadUrl("https://m.youtube.com/") }
-        button("YouTube Music") { webView.loadUrl("https://music.youtube.com/") }
+        button("Music") { webView.loadUrl("https://music.youtube.com/") }
         button("Log") { startActivity(Intent(this, LogActivity::class.java)) }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
