@@ -78,7 +78,10 @@ fn on_stats_message(m: &Value, stats: &mut stats::Stats, saved_at: &mut u64, pro
     if m.get("clearStats").is_some() {
         stats.clear();
     }
-    if m.get("getStats").is_some() || m.get("clearStats").is_some() {
+    if let Some(pictures) = m.get("pictures") {
+        stats.set_pictures(pictures);
+    }
+    if ["getStats", "clearStats", "pictures"].iter().any(|k| m.get(k).is_some()) {
         let _ = proxy.send_event(UserEvent::Stats(stats.summary_json(now).to_string()));
         // The page only asks while the user has the genres switched on.
         if m["genres"] == true {

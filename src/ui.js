@@ -270,42 +270,12 @@
     for (const type of ['keydown', 'keyup', 'keypress']) host.addEventListener(type, (e) => e.stopPropagation());
 
     gear = el('button', { type: 'button', className: 'gear', title: 'Player settings', 'aria-label': 'Player settings', onclick: () => { send({ settings: true }); note.textContent = ''; dialog.showModal(); } }, icon(GEAR));
-    const stats = window.__ytrStatsPanel.build({ music, clear: () => send({ clearStats: true }), genresOn: () => settings?.genres,
+    const stats = window.__ytrStatsPanel.build({ music, clear: () => send({ clearStats: true }), keep: (pictures) => send({ pictures }), genresOn: () => settings?.genres,
       showGenres: () => {
         if (settings) settings.genres = true;
         send({ set: { genres: true } });
         send({ getStats: true });
       } });
-    // Songs from version 0.5.0 were recorded without a cover. The search runs without the account, so it stays out of the user's history.
-    const all = (o, key) => (o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => (k === key ? [v] : all(v, key))) : []);
-    const plain = (s) => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-    const text = (t) => t?.runs?.map((r) => r.text).join('') || '';
-    const findCover = async (isMusic, { title, artist }) => {
-      const client = isMusic ? { clientName: 'WEB_REMIX', clientVersion: '1.20260101.01.00', hl: 'en' } : { clientName: 'WEB', clientVersion: '2.20260101.00.00', hl: 'en' };
-      const answer = await fetch('/youtubei/v1/search?prettyPrint=false', {
-        method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json' },
-        // Only songs, or only videos.
-        body: JSON.stringify({ context: { client }, query: `${title} ${artist}`, params: isMusic ? 'EgWKAQIIAWoKEAkQBRAKEAMQBA==' : 'EgIQAQ==' }),
-      });
-      const found = await answer.json();
-      const same = (t, a) => plain(t) === plain(title) && plain(a) === plain(artist);
-      if (!isMusic) {
-        const v = all(found, 'videoRenderer').find((x) => same(text(x.title), text(x.ownerText)));
-        return v && `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`;
-      }
-      const column = (x, i) => text(x.flexColumns?.[i]?.musicResponsiveListItemFlexColumnRenderer.text);
-      const song = all(found, 'musicResponsiveListItemRenderer').find((x) => same(column(x, 0), column(x, 1).split(' • ')[0]));
-      return song?.thumbnail?.musicThumbnailRenderer?.thumbnail.thumbnails.at(-1).url;
-    };
-    const searched = new Set(), showStats = window.__ytrStats;
-    window.__ytrStats = async (data) => {
-      showStats(data);
-      const missing = ['music', 'video'].flatMap((kind) => data[kind].coverless.map((t) => ({ ...t, music: kind === 'music' })))
-        .filter((t) => !searched.has(JSON.stringify(t)));
-      for (const t of missing) searched.add(JSON.stringify(t));
-      const covers = await Promise.all(missing.map(async (t) => ({ ...t, art: await findCover(t.music, t).catch(() => null) })));
-      if (covers.some((c) => c.art)) send({ covers });
-    };
     const statsBtn = el('button', { type: 'button', className: 'gear', title: 'Your Stats', 'aria-label': 'Your Stats', onclick: () => {
       send({ getStats: true });
       stats.open();

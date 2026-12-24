@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.6.1 (24 December 2026)
 
 ### Fixed
-- Windows: Your Stats finds the covers of songs and videos that version 0.5.0 recorded without one.
+- Your Stats shows the pictures of the channels and artists, not the cover of their most played video or song.
+- Your Stats finds the covers of songs and videos that version 0.5.0 recorded without one.
 
 ## 0.6.0 (24 December 2026)
 

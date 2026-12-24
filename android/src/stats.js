@@ -64,7 +64,7 @@
     sheet.replaceSync(window.__ytrStatsPanel.CSS);
     root.adoptedStyleSheets = [sheet];
     panel = window.__ytrStatsPanel.build({
-      music, clear: () => send({ clearStats: true }), genresOn: () => settings?.genres,
+      music, clear: () => send({ clearStats: true }), keep: (pictures) => send({ pictures }), genresOn: () => settings?.genres,
       showGenres: () => {
         settings = { ...settings, genres: true };
         window.ytrHost?.postMessage('{"genres":true}');

@@ -316,10 +316,10 @@ fn main() {
                 if m.get("clearStats").is_some() {
                     stats.clear();
                 }
-                if let Some(covers) = m.get("covers") {
-                    stats.set_covers(covers);
+                if let Some(pictures) = m.get("pictures") {
+                    stats.set_pictures(pictures);
                 }
-                if ["getStats", "clearStats", "covers"].iter().any(|k| m.get(k).is_some()) {
+                if ["getStats", "clearStats", "pictures"].iter().any(|k| m.get(k).is_some()) {
                     let summary = stats.summary_json(stats::now_unix());
                     let _ = webview.evaluate_script(&format!("window.__ytrStats?.({summary})"));
                     if settings.borrow().genres {

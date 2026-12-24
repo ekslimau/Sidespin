@@ -34,6 +34,8 @@ struct ArtistEntry {
     seconds: u64,
     /// None until it was looked up, empty when the catalog does not know the artist.
     genre: Option<String>,
+    /// Address of the picture of the artist or channel, empty when unknown.
+    art: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -239,9 +241,17 @@ impl Stats {
         }
     }
 
-    /// Covers the page found for songs and videos that were recorded without one.
-    pub fn set_covers(&mut self, found: &Value) {
-        for c in found.as_array().into_iter().flatten() {
+    /// What the page found for songs and videos without a cover, and for artists and channels without a picture.
+    pub fn set_pictures(&mut self, found: &Value) {
+        for f in found["faces"].as_array().into_iter().flatten() {
+            let (Some(name), Some(art)) = (f["name"].as_str(), f["art"].as_str()) else { continue };
+            let bucket = if f["music"] == true { &mut self.music } else { &mut self.video };
+            if let Some(a) = bucket.artists.get_mut(name).filter(|_| valid_art(art)) {
+                a.art = art.into();
+                self.dirty = true;
+            }
+        }
+        for c in found["covers"].as_array().into_iter().flatten() {
             let (Some(title), Some(artist), Some(art)) = (c["title"].as_str(), c["artist"].as_str(), c["art"].as_str()) else { continue };
             let bucket = if c["music"] == true { &mut self.music } else { &mut self.video };
             if let Some(t) = bucket.tracks.get_mut(&format!("{title}\0{artist}")).filter(|t| t.art.is_empty() && valid_art(art)) {
@@ -323,7 +333,7 @@ impl Bucket {
         }
         let mut genres: Vec<_> = genres.into_iter().collect();
         genres.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
-        // An artist is shown with the cover of their most played song.
+        // Stands in for the picture of an artist, and leads to the picture of a channel.
         let artist_art = |name: &str| {
             self.tracks.values().filter(|t| t.artist == name && !t.art.is_empty()).max_by_key(|t| (t.plays, t.seconds)).map_or("", |t| t.art.as_str())
         };
@@ -346,7 +356,7 @@ impl Bucket {
                 "title": t.title, "artist": t.artist, "plays": t.plays, "seconds": t.seconds, "art": t.art
             })).collect::<Vec<_>>(),
             "topArtists": artists.iter().map(|a| json!({
-                "name": a.name, "plays": a.plays, "seconds": a.seconds, "art": artist_art(&a.name)
+                "name": a.name, "plays": a.plays, "seconds": a.seconds, "art": a.art, "cover": artist_art(&a.name)
             })).collect::<Vec<_>>(),
             "genres": genres.iter().map(|(name, seconds)| json!({ "name": name, "seconds": seconds })).collect::<Vec<_>>(),
         })
@@ -361,7 +371,7 @@ impl Bucket {
         let artists: Map<String, Value> = self
             .artists
             .iter()
-            .map(|(k, a)| (k.clone(), json!({ "name": a.name, "plays": a.plays, "seconds": a.seconds, "genre": a.genre })))
+            .map(|(k, a)| (k.clone(), json!({ "name": a.name, "plays": a.plays, "seconds": a.seconds, "genre": a.genre, "art": a.art })))
             .collect();
         json!({
             "seconds": self.seconds,
@@ -409,6 +419,7 @@ impl Bucket {
                             plays: a["plays"].as_u64().unwrap_or(0),
                             seconds: a["seconds"].as_u64().unwrap_or(0),
                             genre: a["genre"].as_str().map(str::to_string),
+                            art: a["art"].as_str().filter(|u| valid_art(u)).unwrap_or_default().into(),
                         },
                     );
                 }
@@ -480,13 +491,15 @@ mod tests {
         s.on_report(&json!({ "music": true, "title": "New", "artist": "Mina", "playId": 2, "art": "https://yt3.googleusercontent.com/new" }), true, 1040);
         s.on_report(&Value::Null, true, 1080);
         assert_eq!(s.music.summary_json()["coverless"], json!([{ "title": "Old", "artist": "Kai" }]));
-        s.set_covers(&json!([
+        s.set_pictures(&json!({ "covers": [
             { "music": true, "title": "Old", "artist": "Kai", "art": "https://example.com/x.jpg" },
             { "music": true, "title": "New", "artist": "Mina", "art": "https://yt3.googleusercontent.com/other" },
             { "music": true, "title": "Unknown", "artist": "Kai", "art": "https://yt3.googleusercontent.com/x" },
-        ]));
+        ], "faces": [{ "music": true, "name": "Kai", "art": "https://yt3.ggpht.com/kai" }, { "music": true, "name": "Nobody", "art": "https://yt3.ggpht.com/x" }] }));
+        assert_eq!((s.music.artists["Kai"].art.as_str(), s.music.artists.len()), ("https://yt3.ggpht.com/kai", 2));
+        assert_eq!(Stats::from_json(&s.to_storage_json()).music, s.music);
         assert_eq!(s.music.summary_json()["coverless"].as_array().unwrap().len(), 1);
-        s.set_covers(&json!([{ "music": true, "title": "Old", "artist": "Kai", "art": "https://yt3.googleusercontent.com/old" }]));
+        s.set_pictures(&json!({ "covers": [{ "music": true, "title": "Old", "artist": "Kai", "art": "https://yt3.googleusercontent.com/old" }] }));
         assert_eq!(s.music.summary_json()["coverless"], json!([]));
         assert_eq!(s.music.tracks["New\0Mina"].art, "https://yt3.googleusercontent.com/new");
         assert_eq!(s.music.tracks.len(), 2);
@@ -505,7 +518,7 @@ mod tests {
         assert!(s.artists_without_genre().is_empty());
         let v = Stats::from_json(&s.to_storage_json()).summary_json(1150);
         assert_eq!(v["music"]["topTracks"][0]["art"], "");
-        assert_eq!(v["music"]["topArtists"][0]["art"], "https://lh3.googleusercontent.com/a=w544-h544");
+        assert_eq!(v["music"]["topArtists"][0]["cover"], "https://lh3.googleusercontent.com/a=w544-h544");
         assert_eq!(v["music"]["genres"], json!([{ "name": "K-Pop", "seconds": 100 }]));
         assert_eq!(v["video"]["genres"], json!([{ "name": "Gaming", "seconds": 50 }]));
     }

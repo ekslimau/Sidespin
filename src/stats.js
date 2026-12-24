@@ -138,7 +138,7 @@
   const picture = (src, size) => {
     const blank = () => el('div', { className: 'cover' }, icon(NOTE));
     if (!src) return blank();
-    const img = el('img', { className: 'cover', alt: '', decoding: 'async', src: src.replace(/=w\d+-h\d+/, `=w${size}-h${size}`).replace(/\/(?:hq|sd|maxres)default\.jpg.*$/, '/mqdefault.jpg') });
+    const img = el('img', { className: 'cover', alt: '', decoding: 'async', src: src.replace(/=w\d+-h\d+/, `=w${size}-h${size}`).replace(/=s\d+/, `=s${size}`).replace(/\/(?:hq|sd|maxres)default\.jpg.*$/, '/mqdefault.jpg') });
     img.onerror = () => (img.className === 'cover' ? img.replaceWith(blank()) : img.remove());
     return img;
   };
@@ -200,8 +200,52 @@
     ];
   };
 
+  // Looks up pictures that were not recorded, without the account, so nothing lands in the user's search history.
+  const all = (o, key) => (o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => (k === key ? [v] : all(v, key))) : []);
+  const text = (t) => t?.runs?.map((r) => r.text).join('') || '';
+  const plain = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const same = (a, b) => plain(a) === plain(b);
+  const VIDEOS = { clientName: 'WEB', clientVersion: '2.20260101.00.00', hl: 'en' };
+  const MUSIC = { clientName: 'WEB_REMIX', clientVersion: '1.20260101.01.00', hl: 'en' };
+  const ask = async (path, client, body) => (await fetch(`/youtubei/v1/${path}?prettyPrint=false`, {
+    method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ context: { client }, ...body }),
+  })).json();
+  // The params are YouTube Music's filters for songs and for artists.
+  const musicPicture = async (query, params, matches) => {
+    const rows = all(await ask('search', MUSIC, { query, params }), 'musicResponsiveListItemRenderer');
+    const column = (row, i) => text(row.flexColumns?.[i]?.musicResponsiveListItemFlexColumnRenderer.text);
+    return rows.find((row) => matches(column(row, 0), column(row, 1)))?.thumbnail?.musicThumbnailRenderer?.thumbnail.thumbnails.at(-1).url;
+  };
+  const cover = async ({ music, title, artist }) => {
+    const query = `${title} ${artist}`;
+    if (music) return musicPicture(query, 'EgWKAQIIAWoKEAkQBRAKEAMQBA==', (name, by) => same(name, title) && same(by.split(' • ')[0], artist));
+    const video = all(await ask('search', VIDEOS, { query, params: 'EgIQAQ==' }), 'videoRenderer').find((v) => same(text(v.title), title) && same(text(v.ownerText), artist));
+    return video && `https://i.ytimg.com/vi/${video.videoId}/hqdefault.jpg`;
+  };
+  // Channels can share a name, so theirs comes from a video of the channel.
+  const face = async ({ music, name, cover }) => {
+    if (music) return musicPicture(name, 'EgWKAQIgAWoKEAkQBRAKEAMQBA==', (artist) => same(artist, name));
+    const videoId = cover.match(/\/vi(?:_webp)?\/([\w-]{11})\//)?.[1];
+    const owner = videoId && all(await ask('next', VIDEOS, { videoId }), 'videoOwnerRenderer')[0];
+    return owner && same(text(owner.title), name) ? owner.thumbnail?.thumbnails.at(-1).url : null;
+  };
+  const searched = new Set();
+  const findPictures = async (data) => {
+    const look = async (find, list) => {
+      const fresh = list.filter((x) => !searched.has(JSON.stringify(x)));
+      for (const x of fresh) searched.add(JSON.stringify(x));
+      return (await Promise.all(fresh.map(async (x) => ({ ...x, art: await find(x).catch(() => null) })))).filter((x) => x.art);
+    };
+    const kinds = [[true, data.music], [false, data.video]];
+    const [covers, faces] = await Promise.all([
+      look(cover, kinds.flatMap(([music, b]) => b.coverless.map((t) => ({ music, title: t.title, artist: t.artist })))),
+      look(face, kinds.flatMap(([music, b]) => b.topArtists.filter((a) => !a.art).map((a) => ({ music, name: a.name, cover: music ? '' : a.cover })))),
+    ]);
+    return { covers, faces };
+  };
+
   // Returns the dialog for the caller's shadow root. The numbers arrive later through __ytrStats.
-  const build = ({ music, clear, genresOn, showGenres }) => {
+  const build = ({ music, clear, keep, genresOn, showGenres }) => {
     let statsTab = music ? 'music' : 'video', statsData, clearArmed = false;
     const statsBody = el('div', {});
     const disarm = () => {
@@ -257,7 +301,7 @@
         el('div', { className: 'rank-name' }, t.title),
         el('div', { className: 'rank-sub' }, `${t.artist} · ${times(t)}`))));
       const faces = el('div', { className: 'faces' }, ...b.topArtists.map((a, i) => {
-        const pic = picture(a.art, 240);
+        const pic = picture(a.art || (isMusic && a.cover), 240);
         pic.style.setProperty('--size', `${116 - i * 14}px`);
         return el('div', { className: 'face' }, pic, el('div', { className: 'rank-name' }, a.name), el('div', { className: 'rank-sub' }, times(a)));
       }));
@@ -281,9 +325,11 @@
         title(isMusic ? 'Top artists' : 'Top channels'), faces,
         ...(genreRow ? [title(isMusic ? 'Top genres' : 'Top categories'), genreRow] : []));
     };
-    window.__ytrStats = (data) => {
+    window.__ytrStats = async (data) => {
       statsData = data;
       renderStats();
+      const found = await findPictures(data);
+      if (found.covers.length || found.faces.length) keep(found);
     };
     const open = () => {
       renderStats();
