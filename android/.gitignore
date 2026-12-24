@@ -1,0 +1,8 @@
+/target
+.gradle/
+build/
+local.properties
+app/src/main/jniLibs/
+app/src/main/java/dev/ytplayer/app/generated/
+*.jks
+*.keystore
