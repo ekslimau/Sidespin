@@ -101,7 +101,7 @@
   };
 
   const ask = () => {
-    const v = video(), meta = navigator.mediaSession?.metadata;
+    const v = video(), meta = window.__ytrSong?.() || navigator.mediaSession?.metadata;
     if (!on || !meta?.title || !meta.artist || !(v?.duration > 1)) return;
     const id = `${meta.title}\n${meta.artist}\n${Math.round(v.duration)}`;
     if (id === song) return;

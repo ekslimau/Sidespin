@@ -29,8 +29,12 @@
     const key = [p.getVideoData?.().video_id, low, high].join();
     // YouTube goes back to its own choice for each video, sometimes after this has run.
     if (key === done && (!p.getPreferredQuality || p.getPreferredQuality() === high)) return;
-    // With room to choose, YouTube first shows the rest of the small picture. A fixed quality replaces it at once.
-    if (low !== high || high === 'auto') if (done.endsWith('tiny,tiny')) low = high = app.metered && app.saveData && /^h/.test(before) ? 'hd720' : before;
+    // With room to choose, YouTube keeps the quality it has: the small picture, or 1080p after a change to mobile data. A fixed quality replaces it at once.
+    const limited = app.metered && app.saveData, big = (q) => /^h/.test(q) && q !== 'hd720';
+    if (low !== high || high === 'auto') {
+      if (limited && big(p.getPlaybackQuality())) low = high = 'hd720';
+      else if (done.endsWith('tiny,tiny')) low = high = limited && big(before) ? 'hd720' : before;
+    }
     done = key;
     // YouTube saves the call as the user's choice for every later video, so the real choice is put back.
     const saved = localStorage.getItem(STORE);

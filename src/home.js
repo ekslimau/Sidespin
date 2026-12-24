@@ -95,7 +95,7 @@
 
   let now, deck;
   const syncNow = () => {
-    const meta = navigator.mediaSession?.metadata;
+    const meta = window.__ytrSong?.() || navigator.mediaSession?.metadata;
     const layout = $('ytmusic-app-layout');
     if (off() || !meta?.title || !layout) return;
     const art = meta.artwork?.at(-1)?.src || '';
